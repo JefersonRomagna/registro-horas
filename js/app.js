@@ -2,13 +2,14 @@ import {
   MESES, DIAS_SEMANA, calcDia, resumoMes, feriadosNacionais, fmtMin, toMin, dateKey, pad, brl,
   horasDecimal, servicosAtivos, parseNum, valoresHora,
 } from './calc.js';
-import { db, getDay, setDay, saveSettings, save } from './store.js';
+import { db, getDay, setDay, saveSettings, save, limparDia, aoAlterar } from './store.js';
+import * as nuvem from './nuvem.js';
 import { iniciarServicos, renderLista } from './servicos.js';
 import { lerFoto } from './fotos.js';
 import { gerarBackup, lerBackup, restaurarBackup, apagarTudo } from './backup.js';
 import { exportarExcel, exportarPdf, lerPlanilha, baixarArquivo } from './export.js';
 
-const VERSAO = '1.3.0';
+const VERSAO = '1.4.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -214,7 +215,7 @@ $('#btn-add-par').addEventListener('click', () => {
 });
 $('#btn-limpar-dia').addEventListener('click', () => {
   if (!confirm('Apagar todas as batidas e informações deste dia?')) return;
-  setDay(diaAberto, { punches: [] });
+  limparDia(diaAberto);
   $('#dlg-dia').close();
   render();
 });
@@ -252,7 +253,7 @@ function renderRelatorio() {
 }
 
 async function comAviso(fn, ok) {
-  try { await fn(); if (ok) aviso(ok); } catch (e) { console.error(e); alert('Erro: ' + e.message); }
+  try { await fn(); if (ok) aviso(ok); } catch (e) { console.error(e); alert(e.message); }
 }
 $('#btn-excel').addEventListener('click', () => comAviso(() => exportarExcel(mesSel.y, mesSel.m, db.days, db.settings), 'Excel gerado'));
 $('#btn-pdf').addEventListener('click', () => comAviso(() => exportarPdf(mesSel.y, mesSel.m, db.days, db.settings), 'PDF gerado'));
@@ -296,11 +297,21 @@ $('#form-restaurar').addEventListener('submit', async (e) => {
 
 $('#btn-apagar-tudo').addEventListener('click', async () => {
   const n = Object.values(db.days).filter((d) => (d.punches || []).length || (d.servicos || []).some((s) => !s.removido)).length;
-  const r = prompt(`Isto apaga as batidas, os serviços e as fotos de ${n} dia(s) deste aparelho. Os Ajustes são mantidos.\n\n`
+  const u = nuvem.usuario();
+  const onde = u ? `deste aparelho, da nuvem e dos outros aparelhos da conta ${u.email}` : 'deste aparelho';
+  const r = prompt(`Isto apaga as batidas, os serviços e as fotos de ${n} dia(s) ${onde}. Os Ajustes são mantidos.\n\n`
     + 'Baixe um backup antes, se quiser guardar.\n\nPara confirmar, digite APAGAR:');
   if (r == null) return;
   if (r.trim().toUpperCase() !== 'APAGAR') { aviso('Nada foi apagado.'); return; }
-  await comAviso(async () => { await apagarTudo(); render(); }, 'Todos os dados foram apagados');
+  await comAviso(async () => {
+    if (u) {
+      if (!navigator.onLine) throw new Error('Para apagar também da nuvem, conecte-se à internet.');
+      await nuvem.apagarFotosDaNuvem();
+    }
+    await apagarTudo();
+    render();
+    if (u) await sincronizarAgora();
+  }, 'Todos os dados foram apagados');
 });
 $('#btn-importar-xlsx').addEventListener('click', () => $('#arq-xlsx').click());
 $('#arq-xlsx').addEventListener('change', async (e) => {
@@ -380,7 +391,7 @@ function render() {
   if (ativa === 'tela-hoje') renderHoje();
   if (ativa === 'tela-mes') renderMes();
   if (ativa === 'tela-relatorio') renderRelatorio();
-  if (ativa === 'tela-ajustes') preencherAjustes();
+  if (ativa === 'tela-ajustes') { preencherAjustes(); renderConta(); }
   if ($('#dlg-dia').open && diaAberto) {
     renderLista($('#dlg-lista-servicos'), diaAberto);
     const f = $('#form-dia');
@@ -393,9 +404,166 @@ function statusRede() {
   const el = $('#status-rede');
   el.textContent = navigator.onLine ? 'online' : 'offline';
   el.classList.toggle('off', !navigator.onLine);
+  statusSync();
 }
-window.addEventListener('online', statusRede);
+window.addEventListener('online', () => { statusRede(); agendarSync(500); });
 window.addEventListener('offline', statusRede);
+
+// ---------- Conta e sincronização (Supabase) ----------
+let sincronizando = false;
+let erroSync = '';
+let timerSync;
+
+aoAlterar((ev) => {
+  nuvem.marcarPendente(ev);
+  statusSync();
+  agendarSync(4000);
+});
+
+function agendarSync(ms) {
+  clearTimeout(timerSync);
+  if (!nuvem.configurado() || !nuvem.usuario()) return;
+  timerSync = setTimeout(() => sincronizarAgora(), ms);
+}
+
+async function sincronizarAgora({ manual = false } = {}) {
+  if (!nuvem.configurado()) return;
+  if (!nuvem.usuario()) {
+    if (manual) { irPara('ajustes'); aviso('Entre na sua conta para sincronizar.'); $('#conta-email')?.focus(); }
+    return;
+  }
+  if (!navigator.onLine) { if (manual) aviso('Sem internet. Os dados ficam guardados e sobem quando a conexão voltar.'); statusSync(); return; }
+  sincronizando = true;
+  erroSync = '';
+  statusSync();
+  try {
+    const { baixados } = await nuvem.sincronizar();
+    if (baixados) render();
+    if (manual) aviso(baixados ? `Sincronizado: ${baixados} alteração(ões) recebida(s)` : 'Tudo sincronizado');
+  } catch (e) {
+    console.warn('sync', e);
+    erroSync = e.message;
+    if (e instanceof nuvem.SemSessao) { renderConta(); if (manual) { irPara('ajustes'); aviso(e.message); } }
+    else if (manual) aviso('Não sincronizou: ' + e.message);
+  } finally {
+    sincronizando = false;
+    statusSync();
+    if ($('#tela-ajustes').classList.contains('ativa')) renderConta();
+  }
+}
+
+function statusSync() {
+  const b = $('#btn-sync');
+  if (!nuvem.configurado()) { b.hidden = true; return; }
+  b.hidden = false;
+  let txt;
+  let cls = '';
+  const ult = nuvem.ultimaSincronizacao();
+  if (!nuvem.usuario()) { txt = 'Entrar'; cls = 'aviso-sync'; }
+  else if (sincronizando) { txt = '…'; cls = 'girando'; }
+  else if (erroSync) { txt = 'erro'; cls = 'erro'; }
+  else if (nuvem.temPendencias()) { txt = 'pendente'; cls = 'aviso-sync'; }
+  else if (ult) txt = new Date(ult).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  else txt = 'Sincronizar';
+  b.innerHTML = `<span class="seta">⟳</span> ${esc(txt)}`;
+  b.className = 'rede ' + cls;
+  b.title = erroSync || (ult ? `Última sincronização: ${new Date(ult).toLocaleString('pt-BR')}` : 'Sincronizar');
+}
+$('#btn-sync').addEventListener('click', () => sincronizarAgora({ manual: true }));
+
+function renderConta() {
+  const u = nuvem.usuario();
+  const cfg = nuvem.configurado();
+  $('#conta-nao-config').hidden = cfg;
+  $('#conta-off').hidden = !cfg || !!u || modoNovaSenha;
+  $('#conta-on').hidden = !cfg || !u || modoNovaSenha;
+  $('#conta-nova-senha').hidden = !modoNovaSenha;
+  if (u) {
+    const ult = nuvem.ultimaSincronizacao();
+    $('#conta-info').innerHTML = `Conectado como <b>${esc(u.email)}</b>`
+      + (ult ? `<br><small>Última sincronização: ${new Date(ult).toLocaleString('pt-BR')}</small>` : '')
+      + (erroSync ? `<br><small class="txt-erro">${esc(erroSync)}</small>` : '');
+  }
+}
+
+let modoNovaSenha = false;
+const credenciais = () => ({ email: $('#conta-email').value.trim(), senha: $('#conta-senha').value });
+
+// Antes de entrar: se o aparelho tem dados de outra conta, pergunta.
+async function concluirEntrada(r) {
+  if (r.outro) {
+    const ok = confirm(`Este aparelho tem dados da conta ${r.outro}. Para entrar com outra conta, eles serão apagados deste aparelho `
+      + '(continuam guardados na nuvem da outra conta, exceto o que ainda não tinha sincronizado). Continuar?');
+    if (!ok) return false;
+    await nuvem.esquecerDadosLocais();
+  }
+  r.confirmar();
+  $('#conta-senha').value = '';
+  erroSync = '';
+  renderConta();
+  statusSync();
+  render();
+  await sincronizarAgora();
+  return true;
+}
+
+$('#btn-entrar').addEventListener('click', () => comAviso(async () => {
+  const { email, senha } = credenciais();
+  if (!email || !senha) throw new Error('Preencha e-mail e senha.');
+  const r = await nuvem.entrar(email, senha);
+  if (await concluirEntrada(r)) aviso('Conta conectada');
+}));
+$('#btn-criar').addEventListener('click', () => comAviso(async () => {
+  const { email, senha } = credenciais();
+  if (!email || senha.length < 6) throw new Error('Preencha o e-mail e uma senha com pelo menos 6 caracteres.');
+  const r = await nuvem.criarConta(email, senha);
+  if (r.logado) { if (await concluirEntrada(r)) aviso('Conta criada'); }
+  else alert('Conta criada! Enviamos um link de confirmação para ' + email + '. Abra o e-mail, toque no link e depois entre aqui com e-mail e senha.');
+}));
+$('#btn-esqueci').addEventListener('click', () => comAviso(async () => {
+  const { email } = credenciais();
+  if (!email) throw new Error('Digite seu e-mail no campo acima.');
+  await nuvem.esqueciSenha(email);
+  alert('Se o e-mail tiver conta, enviamos um link para criar uma nova senha.');
+}));
+$('#btn-sync-agora').addEventListener('click', () => sincronizarAgora({ manual: true }));
+$('#btn-trocar-senha').addEventListener('click', () => { modoNovaSenha = true; renderConta(); $('#conta-nova').focus(); });
+$('#btn-salvar-senha').addEventListener('click', () => comAviso(async () => {
+  const nova = $('#conta-nova').value;
+  if (nova.length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.');
+  await nuvem.trocarSenha(nova);
+  $('#conta-nova').value = '';
+  modoNovaSenha = false;
+  renderConta();
+}, 'Senha alterada'));
+$('#btn-sair').addEventListener('click', () => comAviso(async () => {
+  if (nuvem.temPendencias() && navigator.onLine) await sincronizarAgora();
+  const aviso2 = nuvem.temPendencias() ? '\n\nAtenção: há alterações que ainda não subiram para a nuvem.' : '';
+  if (!confirm('Sair da conta? Os dados continuam neste aparelho e na nuvem.' + aviso2)) return;
+  await nuvem.sair();
+  renderConta();
+  statusSync();
+}, ''));
+
+// Voltou do link do e-mail (confirmação de cadastro ou nova senha).
+async function tratarRetornoDoEmail() {
+  if (!nuvem.configurado()) return;
+  try {
+    const r = await nuvem.lerRetornoDoEmail();
+    if (!r) return;
+    if (r.erro) { alert('Link do e-mail: ' + r.erro); return; }
+    if (!(await concluirEntrada(r))) return;
+    if (r.tipo === 'recovery') {
+      modoNovaSenha = true;
+      irPara('ajustes');
+      aviso('Digite a nova senha');
+    } else {
+      aviso('E-mail confirmado. Conta conectada!');
+    }
+  } catch (e) {
+    alert('Não consegui concluir o login pelo link: ' + e.message);
+  }
+}
 
 // Outra aba ou janela mudou os dados: recarrega.
 window.addEventListener('storage', (e) => { if (e.key === 'registro-horas.v1') location.reload(); });
@@ -404,14 +572,17 @@ setInterval(() => { if ($('#tela-hoje').classList.contains('ativa')) renderHoje(
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   render();
+  agendarSync(300);
 });
+setInterval(() => { if (!document.hidden) agendarSync(0); }, 5 * 60 * 1000);
 
-iniciarServicos({ aviso, render, hojeKey, agoraHHMM, diaAtual: () => diaAberto });
+iniciarServicos({ aviso, render, hojeKey, agoraHHMM, diaAtual: () => diaAberto, buscarFoto: nuvem.buscarFoto });
 
 $('#versao').textContent = VERSAO;
 save();
 render();
 statusRede();
+tratarRetornoDoEmail().then(() => agendarSync(300));
 
 // Limpa chaves de versões antigas (login Google, que foi removido).
 ['google-token', 'drive-ids', 'client-id', 'google-email', 'sync'].forEach((k) => localStorage.removeItem(`registro-horas.${k}`));

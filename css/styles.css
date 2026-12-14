@@ -151,3 +151,10 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 .barra { height: 6px; background: var(--linha); border-radius: 3px; overflow: hidden; margin-top: 6px; }
 .barra i { display: block; height: 100%; background: var(--azul); width: 0; transition: width .2s; }
 .tag.s { background: #ede7f6; color: #4a2b8c; }
+
+/* Topo: online + sincronizar */
+.topo-dir { display: flex; gap: 6px; align-items: center; }
+#btn-sync .seta { display: inline-block; }
+#btn-sync.girando .seta { animation: girar 1s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+.txt-erro { color: var(--vermelho); }

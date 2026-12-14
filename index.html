@@ -13,7 +13,10 @@
 <body>
   <header class="topo">
     <h1>Registro de Horas</h1>
-    <span id="status-rede" class="rede"></span>
+    <div class="topo-dir">
+      <span id="status-rede" class="rede"></span>
+      <button id="btn-sync" class="rede" type="button" hidden></button>
+    </div>
   </header>
 
   <main>
@@ -83,12 +86,38 @@
         <button id="btn-apagar-tudo" class="btn perigo largo">Apagar todos os dados</button>
         <input type="file" id="arq-xlsx" accept=".xlsx" hidden>
         <input type="file" id="arq-json" accept=".json,application/json" hidden>
-        <p class="dica">Os dados ficam só neste aparelho. O backup guarda tudo (batidas, serviços, fotos e ajustes) num arquivo: use para passar os dados para outro aparelho ou para não perder nada se trocar de celular.</p>
+        <p class="dica">Com a conta conectada (em Ajustes), os dados sincronizam sozinhos entre os aparelhos. O backup guarda tudo (batidas, serviços, fotos e ajustes) num arquivo, como cópia extra.</p>
       </div>
     </section>
 
     <!-- AJUSTES -->
     <section id="tela-ajustes" class="tela">
+      <form id="cartao-conta" class="cartao form" onsubmit="return false">
+        <h3>Conta e sincronização</h3>
+        <p id="conta-nao-config" class="dica" hidden>Sincronização ainda não configurada neste app.</p>
+        <div id="conta-off" hidden>
+          <p class="dica">Entre para sincronizar celular e PC. Cada pessoa cria a própria conta e só vê os próprios dados.</p>
+          <label>E-mail<input id="conta-email" type="email" autocomplete="username" inputmode="email"></label>
+          <label>Senha<input id="conta-senha" type="password" autocomplete="current-password"></label>
+          <div class="linha">
+            <button id="btn-entrar" class="btn" type="button">Entrar</button>
+            <button id="btn-criar" class="btn secundario" type="button">Criar conta</button>
+          </div>
+          <button id="btn-esqueci" class="btn-link" type="button">Esqueci a senha</button>
+        </div>
+        <div id="conta-on" hidden>
+          <p id="conta-info"></p>
+          <button id="btn-sync-agora" class="btn largo" type="button">⟳ Sincronizar agora</button>
+          <div class="linha-titulo">
+            <button id="btn-trocar-senha" class="btn-link" type="button">Trocar senha</button>
+            <button id="btn-sair" class="btn-link perigo" type="button">Sair da conta</button>
+          </div>
+        </div>
+        <div id="conta-nova-senha" hidden>
+          <label>Nova senha<input id="conta-nova" type="password" autocomplete="new-password"></label>
+          <button id="btn-salvar-senha" class="btn largo" type="button">Salvar nova senha</button>
+        </div>
+      </form>
       <form id="form-ajustes" class="cartao form" novalidate>
         <h3>Jornada</h3>
         <label>Jornada de segunda a sexta (horas)<input name="jornadaHoras" type="text" inputmode="decimal" autocomplete="off"></label>

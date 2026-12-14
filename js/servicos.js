@@ -167,7 +167,8 @@ async function abrirExistente(key, servico) {
 
 async function obterFoto(s) {
   if (!s.fotoId) return null;
-  return lerFoto(s.fotoId).catch(() => null);
+  const blob = await lerFoto(s.fotoId).catch(() => null);
+  return blob || (ctx.buscarFoto ? ctx.buscarFoto(s.fotoId) : null);
 }
 
 async function salvar() {
@@ -211,7 +212,7 @@ export function renderLista(el, key) {
   $$('[data-thumb]', el).forEach(async (span) => {
     const id = span.dataset.thumb;
     if (!id) return;
-    const blob = await lerFoto(id).catch(() => null);
+    const blob = (await lerFoto(id).catch(() => null)) || (ctx.buscarFoto ? await ctx.buscarFoto(id) : null);
     if (!blob) return;
     const u = URL.createObjectURL(blob);
     urlsLista.add(u);

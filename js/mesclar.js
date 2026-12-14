@@ -16,7 +16,7 @@ function juntarServicos(a = [], b = []) {
 
 const igual = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 
-function juntarDia(a, b) {
+export function juntarDia(a, b) {
   const base = (a.updatedAt || 0) >= (b.updatedAt || 0) ? a : b;
   const servicos = juntarServicos(a.servicos, b.servicos);
   const dia = { ...base };

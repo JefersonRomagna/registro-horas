@@ -1,6 +1,6 @@
 // Backup completo (batidas, serviços, ajustes e fotos) em um arquivo .json,
 // restauração (juntar ou substituir) e limpeza de todos os dados.
-import { db, substituirDados } from './store.js';
+import { db, substituirDados, aplicarMesclado, apagarDias } from './store.js';
 import { listarFotos, salvarFoto, limparFotos } from './fotos.js';
 import { mesclar } from './mesclar.js';
 
@@ -53,16 +53,16 @@ export async function restaurarBackup(dados, modo) {
   if (modo === 'substituir') {
     await limparFotos();
     await gravarFotos(dados.fotos);
-    substituirDados({ days: dados.days, settings: dados.settings || db.settings, settingsUpdatedAt: dados.settingsUpdatedAt || Date.now() });
+    substituirDados({ days: dados.days, settings: dados.settings || db.settings });
     return;
   }
   await gravarFotos(dados.fotos);
   const m = mesclar(db, { days: dados.days, settings: dados.settings, settingsUpdatedAt: dados.settingsUpdatedAt || 0 });
-  substituirDados(m.dados);
+  aplicarMesclado(m.dados);
 }
 
 // Apaga batidas, serviços e fotos. Os Ajustes (salário, valores, municípios) ficam.
 export async function apagarTudo() {
   await limparFotos();
-  substituirDados({ days: {}, settings: db.settings, settingsUpdatedAt: db.settingsUpdatedAt });
+  apagarDias();
 }
