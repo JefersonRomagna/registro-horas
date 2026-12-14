@@ -319,6 +319,6 @@ export async function lerPlanilha(arquivo, settings) {
   return { ano, mes: m, dias };
 }
 
-export function baixarTexto(conteudo, nome, tipo = 'application/json') {
-  baixar(new Blob([conteudo], { type: tipo }), nome);
+export function baixarArquivo(blob, nome) {
+  baixar(blob, nome);
 }

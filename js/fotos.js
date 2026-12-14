@@ -50,3 +50,22 @@ export async function prepararImagem(arquivo, { max = 2000, graus = 0, qualidade
   bmp.close?.();
   return new Promise((ok) => c.toBlob(ok, 'image/jpeg', qualidade));
 }
+
+// Todas as fotos guardadas: [{ id, blob }]
+export async function listarFotos() {
+  const db = await abrir();
+  return new Promise((ok, erro) => {
+    const tx = db.transaction(LOJA, 'readonly');
+    const loja = tx.objectStore(LOJA);
+    const out = [];
+    const r = loja.openCursor();
+    r.onsuccess = () => {
+      const c = r.result;
+      if (c) { out.push({ id: c.key, blob: c.value }); c.continue(); }
+    };
+    tx.oncomplete = () => ok(out);
+    tx.onerror = () => erro(tx.error);
+  });
+}
+
+export const limparFotos = () => operacao('readwrite', (s) => s.clear());

@@ -4,7 +4,6 @@ import { servicosAtivos, ROTULO_TIPO } from './calc.js';
 import { salvarFoto, lerFoto, apagarFoto, novoId, prepararImagem } from './fotos.js';
 import { lerDocumento } from './ocr.js';
 import { TIPOS } from './extrair.js';
-import * as drive from './drive.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -163,17 +162,12 @@ async function abrirExistente(key, servico) {
   const blob = await obterFoto(servico);
   if (atual?.servico !== servico) return;
   if (blob) { atual.blob = blob; mostrarImagem(blob); }
-  else status(servico.fotoDrive ? 'Foto no Google Drive: conecte-se para ver.' : 'Sem foto neste aparelho.');
+  else status('Sem foto neste aparelho.');
 }
 
-// Foto do aparelho; se não estiver aqui, busca no Drive (quando conectado).
 async function obterFoto(s) {
   if (!s.fotoId) return null;
-  let blob = await lerFoto(s.fotoId).catch(() => null);
-  if (!blob && s.fotoDrive && navigator.onLine && drive.temTokenValido()) {
-    try { blob = await drive.baixarFoto(s.fotoDrive); await salvarFoto(s.fotoId, blob); } catch { blob = null; }
-  }
-  return blob;
+  return lerFoto(s.fotoId).catch(() => null);
 }
 
 async function salvar() {
@@ -182,14 +176,12 @@ async function salvar() {
   const novoKey = f.dia.value;
   const dados = Object.fromEntries(CAMPOS.map((k) => [k, f[k].value.trim()]));
   let fotoId = s?.fotoId;
-  let fotoDrive = s?.fotoDrive;
   const fotoNova = atual.arquivo && atual.blob;
   if (fotoNova || (atual.blob && atual.graus && s)) {
     fotoId = fotoId || novoId();
     await salvarFoto(fotoId, atual.blob);
-    fotoDrive = undefined; // foto nova ou girada: enviar de novo
   }
-  const servico = { id: s?.id || novoId(), ...dados, hora: f.hora.value, fotoId, fotoDrive };
+  const servico = { id: s?.id || novoId(), ...dados, hora: f.hora.value, fotoId };
   if (s && novoKey !== atual.key) removerServico(atual.key, s.id);
   if (s && novoKey !== atual.key) servico.id = novoId();
   salvarServico(novoKey, servico);
@@ -227,20 +219,4 @@ export function renderLista(el, key) {
     img.src = u; img.alt = '';
     span.replaceWith(img);
   });
-}
-
-// Envia ao Drive as fotos que ainda não foram. Chamado pela sincronização.
-export async function enviarFotosPendentes(db) {
-  let n = 0;
-  for (const [key, dia] of Object.entries(db.days)) {
-    for (const s of servicosAtivos(dia)) {
-      if (!s.fotoId || s.fotoDrive) continue;
-      const blob = await lerFoto(s.fotoId).catch(() => null);
-      if (!blob) continue;
-      const id = await drive.enviarFoto(blob, `${key}_${(s.hora || '').replace(':', 'h')}_${s.tipo}_${s.numero || s.id}.jpg`);
-      salvarServico(key, { ...s, fotoDrive: id });
-      n++;
-    }
-  }
-  return n;
 }

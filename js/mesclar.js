@@ -1,9 +1,9 @@
-// Junta os dados do aparelho com os do Google Drive.
+// Junta os dados do aparelho com os de um backup (opção "Juntar" do restaurar).
 // Regra: em cada dia vale a versão editada por último (`updatedAt`).
 // Os serviços (fotos) de um dia são juntados um a um, para uma foto tirada
-// no celular não sumir se o mesmo dia for editado no PC.
+// no celular não sumir se o mesmo dia foi editado no PC.
 // Um dia "limpo" ou serviço "removido" continua existindo com `updatedAt`,
-// para a remoção também sincronizar.
+// para a remoção também valer ao juntar.
 
 function juntarServicos(a = [], b = []) {
   const porId = new Map();

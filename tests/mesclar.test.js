@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mesclar } from '../js/sync.js';
+import { mesclar } from '../js/mesclar.js';
 
 const S = { jornadaMin: 480 };
 
-test('primeira sincronização: Drive vazio recebe tudo do aparelho', () => {
+test('backup vazio: fica tudo do aparelho', () => {
   const local = { days: { '2026-12-01': { punches: ['08:00'], updatedAt: 10 } }, settings: S, settingsUpdatedAt: 0 };
   const m = mesclar(local, null);
   assert.deepEqual(m.dados.days, local.days);

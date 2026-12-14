@@ -13,7 +13,7 @@
 <body>
   <header class="topo">
     <h1>Registro de Horas</h1>
-    <button id="status-sync" class="rede" type="button"></button>
+    <span id="status-rede" class="rede"></span>
   </header>
 
   <main>
@@ -78,29 +78,17 @@
       <div class="cartao botoes">
         <h3>Dados</h3>
         <button id="btn-importar-xlsx" class="btn secundario largo">Importar planilha antiga (.xlsx)</button>
-        <button id="btn-backup" class="btn secundario largo">Baixar backup (.json)</button>
+        <button id="btn-backup" class="btn secundario largo">Baixar backup (dados e fotos)</button>
         <button id="btn-restaurar" class="btn secundario largo">Restaurar backup</button>
+        <button id="btn-apagar-tudo" class="btn perigo largo">Apagar todos os dados</button>
         <input type="file" id="arq-xlsx" accept=".xlsx" hidden>
         <input type="file" id="arq-json" accept=".json,application/json" hidden>
-        <p class="dica">Com o Google Drive conectado (em Ajustes), os dados sincronizam sozinhos entre celular e PC. O backup é uma cópia extra.</p>
+        <p class="dica">Os dados ficam só neste aparelho. O backup guarda tudo (batidas, serviços, fotos e ajustes) num arquivo: use para passar os dados para outro aparelho ou para não perder nada se trocar de celular.</p>
       </div>
     </section>
 
     <!-- AJUSTES -->
     <section id="tela-ajustes" class="tela">
-      <div class="cartao form botoes">
-        <h3>Google Drive</h3>
-        <p id="drive-status" class="dica"></p>
-        <button id="btn-drive-conectar" class="btn largo" type="button">Entrar com Google</button>
-        <button id="btn-drive-sync" class="btn largo" type="button">Sincronizar agora</button>
-        <button id="btn-drive-trocar" class="btn secundario largo" type="button">Trocar conta</button>
-        <button id="btn-drive-sair" class="btn-link perigo" type="button">Desconectar</button>
-        <details>
-          <summary class="dica">Client ID do Google</summary>
-          <label>Client ID<input id="drive-client" autocomplete="off" spellcheck="false" placeholder="....apps.googleusercontent.com"></label>
-          <button id="btn-drive-client" class="btn secundario largo" type="button">Salvar Client ID</button>
-        </details>
-      </div>
       <form id="form-ajustes" class="cartao form" novalidate>
         <h3>Jornada</h3>
         <label>Jornada de segunda a sexta (horas)<input name="jornadaHoras" type="text" inputmode="decimal" autocomplete="off"></label>
@@ -165,6 +153,18 @@
         <button value="cancelar" formnovalidate class="btn secundario">Cancelar</button>
         <button value="salvar" class="btn">Salvar</button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-restaurar">
+    <form id="form-restaurar" method="dialog" class="form">
+      <h3>Restaurar backup</h3>
+      <p id="rst-info"></p>
+      <button value="juntar" class="btn largo">Juntar com os dados deste aparelho</button>
+      <p class="dica">Mantém o que já está aqui. Se o mesmo dia estiver nos dois, fica a edição mais recente. Bom para passar dados do celular para o PC.</p>
+      <button value="substituir" class="btn perigo largo">Substituir tudo pelo backup</button>
+      <p class="dica">O aparelho fica exatamente igual ao backup. O que foi lançado aqui e não está no backup é apagado.</p>
+      <button value="cancelar" class="btn secundario largo">Cancelar</button>
     </form>
   </dialog>
 

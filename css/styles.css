@@ -58,6 +58,7 @@ h3 { font-size: 15px; color: var(--suave); text-transform: uppercase; letter-spa
   padding: 12px 16px; cursor: pointer;
 }
 .btn.secundario { background: #e4ebf4; color: var(--azul-escuro); }
+.btn.perigo { background: var(--vermelho); color: #fff; }
 .btn.largo { width: 100%; }
 .btn-icone { width: 44px; height: 44px; padding: 0; font-size: 26px; line-height: 1; background: #e4ebf4; color: var(--azul-escuro); }
 .btn-link { background: none; border: 0; color: var(--azul); font-size: 15px; padding: 8px; cursor: pointer; }

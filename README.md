@@ -11,7 +11,7 @@ Abra o endereço do app no navegador do celular e toque em **Adicionar à tela i
 - `js/calc.js`: regras de cálculo (jornada, extras 50%/100%, compensar/receber, diárias, valores)
 - `js/store.js`: dados guardados no aparelho
 - `js/export.js`: exportação Excel/PDF e importação da planilha antiga
-- `js/drive.js`, `js/sync.js`, `js/config.js`: login Google e sincronização com o Google Drive
+- `js/backup.js`, `js/mesclar.js`: backup completo (com fotos), restaurar (juntar ou substituir) e apagar dados
 - `sw.js`: deixa o app disponível offline. **Ao publicar mudanças, aumente a versão em `CACHE`.**
 - `vendor/`: ExcelJS, jsPDF e jsPDF-AutoTable
 
@@ -22,27 +22,15 @@ npm test
 
 ## Etapas
 1. Ponto offline, cálculo do mês, Excel/PDF ✅
-2. Login Google e sincronização com o Google Drive ✅
+2. Backup completo com fotos, restaurar e apagar dados ✅ (a sincronização com o Google foi removida)
 3. Foto do documento com leitura automática (OCR) ✅
 
-## Sincronização com o Google Drive
-
-O app cria no seu Drive a pasta **Registro de Horas** com o arquivo `registro-horas-dados.json`.
-Ele usa a permissão `drive.file`: só enxerga os arquivos que ele mesmo criou.
-Em cada dia vale a versão editada por último. O Drive guarda versões antigas do arquivo por 30 dias.
-
-O login do Google dura cerca de 1 hora. Depois disso, o botão ☁ no topo mostra
-"Toque para sincronizar": um toque renova o login e envia o que estiver pendente.
-
-### Configurar o Google (uma vez)
-1. https://console.cloud.google.com → criar projeto `registro-horas`.
-2. APIs e serviços → Biblioteca → **Google Drive API** → Ativar.
-3. Tela de permissão OAuth (Google Auth Platform) → Externo → nome do app, seu e-mail →
-   Público-alvo: adicione seu Gmail como **usuário de teste**.
-4. Clientes → Criar cliente → **Aplicativo da Web** →
-   Origens JavaScript autorizadas: `https://jefersonromagna.github.io`
-5. Copie o **Client ID** (termina em `.apps.googleusercontent.com`) e coloque em `js/config.js`
-   (ou em Ajustes → Client ID do Google).
+## Dados e backup
+Os dados ficam só no aparelho (navegador). Nada vai para o GitHub nem para servidor nenhum.
+- **Relatório → Baixar backup**: um arquivo `.json` com batidas, serviços, ajustes e fotos.
+- **Restaurar backup**: *Juntar* (mantém o que existe; no mesmo dia vale a edição mais recente)
+  ou *Substituir tudo* (o aparelho fica igual ao backup).
+- **Apagar todos os dados**: pede para digitar APAGAR. Os Ajustes são mantidos.
 
 ## Foto do serviço (leitura automática)
 - **Hoje → 📷 Fotografar documento** (ou "Da galeria"; no PC, pela edição do dia).
@@ -51,5 +39,5 @@ O login do Google dura cerca de 1 hora. Depois disso, o botão ☁ no topo mostr
 - Os campos são extraídos pelos rótulos dos documentos Celesc (`js/extrair.js`):
   nº da nota de serviço ou protocolo, cliente, instalação, endereço e município.
   Campos duvidosos ficam marcados em laranja para conferir.
-- A foto fica no aparelho (IndexedDB) e, com o Drive conectado, vai para a pasta `Registro de Horas/Fotos`.
+- A foto fica no aparelho (IndexedDB) e vai junto no backup.
 - O número entra na coluna "Documento atendido" do Excel/PDF, e o mês ganha a aba "Serviços".
