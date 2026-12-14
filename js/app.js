@@ -2,10 +2,14 @@ import {
   MESES, DIAS_SEMANA, calcDia, resumoMes, feriadosNacionais, fmtMin, toMin, dateKey, pad, brl,
   horasDecimal,
 } from './calc.js';
-import { db, getDay, setDay, saveSettings, exportBackup, importBackup, save } from './store.js';
+import {
+  db, getDay, setDay, saveSettings, exportBackup, importBackup, save, aoAlterar, aplicarSincronizado,
+} from './store.js';
+import { mesclar } from './sync.js';
+import * as drive from './drive.js';
 import { exportarExcel, exportarPdf, lerPlanilha, baixarTexto } from './export.js';
 
-const VERSAO = '1.0.1';
+const VERSAO = '1.1.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -304,33 +308,136 @@ $('#form-ajustes').addEventListener('submit', (e) => {
   aviso('Ajustes salvos');
 });
 
+// ---------- Sincronização com o Google Drive ----------
+const K_SYNC = 'registro-horas.sync';
+const estadoSync = () => { try { return JSON.parse(localStorage.getItem(K_SYNC) || '{}'); } catch { return {}; } };
+const gravarSync = (v) => localStorage.setItem(K_SYNC, JSON.stringify({ ...estadoSync(), ...v }));
+let sincronizando = false;
+let repetir = false;
+let erroSync = '';
+let timerSync;
+
+aoAlterar(() => {
+  gravarSync({ pendente: true });
+  statusSync();
+  clearTimeout(timerSync);
+  timerSync = setTimeout(() => sincronizar(), 3000);
+});
+
+// interativo = veio de um toque do usuário, então pode abrir a janela do Google.
+async function sincronizar(interativo = false) {
+  if (!navigator.onLine) { statusSync(); return; }
+  if (!drive.conectado() && !interativo) { statusSync(); return; }
+  if (sincronizando) { repetir = true; return; }
+  sincronizando = true;
+  erroSync = '';
+  statusSync();
+  try {
+    if (!drive.conectado() || !drive.temTokenValido()) {
+      if (!interativo) throw new drive.SemToken('Toque para reconectar');
+      await drive.entrar();
+    }
+    const remoto = await drive.baixarDados();
+    const m = mesclar(db, remoto);
+    if (m.mudouLocal) { aplicarSincronizado(m.dados); render(); }
+    if (m.mudouRemoto || !remoto) {
+      await drive.enviarDados({ app: 'registro-horas', versao: 1, atualizadoEm: new Date().toISOString(), ...m.dados });
+    }
+    gravarSync({ pendente: false, ultima: Date.now() });
+  } catch (e) {
+    erroSync = e instanceof drive.SemToken ? 'reconectar' : e.message;
+    if (interativo && !(e instanceof drive.SemToken)) aviso('Sincronização: ' + e.message);
+    console.warn('sync', e);
+  } finally {
+    sincronizando = false;
+    statusSync();
+    if ($('#tela-ajustes').classList.contains('ativa')) renderDrive();
+    if (repetir) { repetir = false; sincronizar(); }
+  }
+}
+
+function statusSync() {
+  const el = $('#status-sync');
+  const s = estadoSync();
+  let txt; let cls = '';
+  if (!drive.conectado()) { txt = 'Conectar Drive'; cls = 'aviso-sync'; }
+  else if (sincronizando) txt = 'Sincronizando…';
+  else if (!navigator.onLine) { txt = s.pendente ? 'Offline · pendente' : 'Offline'; cls = 'off'; }
+  else if (erroSync === 'reconectar') { txt = 'Toque para sincronizar'; cls = 'aviso-sync'; }
+  else if (erroSync) { txt = 'Erro ao sincronizar'; cls = 'erro'; }
+  else if (s.pendente) { txt = 'Pendente'; cls = 'aviso-sync'; }
+  else if (s.ultima) txt = `Sincronizado ${new Date(s.ultima).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+  else txt = 'Sincronizar';
+  el.textContent = '☁ ' + txt;
+  el.className = 'rede ' + cls;
+  el.title = erroSync && erroSync !== 'reconectar' ? erroSync : '';
+}
+$('#status-sync').addEventListener('click', () => {
+  if (!drive.clientId()) { irPara('ajustes'); aviso('Configure o Client ID do Google primeiro.'); return; }
+  sincronizar(true);
+});
+
+function renderDrive() {
+  const s = estadoSync();
+  $('#drive-client').value = drive.clientId();
+  const lig = drive.conectado();
+  $('#drive-status').textContent = lig
+    ? `Conectado: ${drive.emailConectado()}` + (s.ultima ? ` · última sincronização ${new Date(s.ultima).toLocaleString('pt-BR')}` : '')
+    : 'Não conectado. Os dados ficam só neste aparelho.';
+  $('#btn-drive-conectar').hidden = lig;
+  $('#btn-drive-sync').hidden = !lig;
+  $('#btn-drive-trocar').hidden = !lig;
+  $('#btn-drive-sair').hidden = !lig;
+}
+$('#btn-drive-client').addEventListener('click', () => {
+  drive.setClientId($('#drive-client').value);
+  aviso('Client ID salvo');
+});
+$('#btn-drive-conectar').addEventListener('click', () => {
+  drive.setClientId($('#drive-client').value);
+  sincronizar(true);
+});
+$('#btn-drive-sync').addEventListener('click', () => sincronizar(true));
+$('#btn-drive-trocar').addEventListener('click', async () => {
+  if (!confirm('Trocar a conta Google usada na sincronização?')) return;
+  await comAviso(async () => { await drive.entrar({ trocarConta: true }); await sincronizar(true); });
+  renderDrive();
+});
+$('#btn-drive-sair').addEventListener('click', () => {
+  if (!confirm('Desconectar do Google Drive? Os dados continuam neste aparelho e no Drive.')) return;
+  drive.sair();
+  erroSync = '';
+  statusSync();
+  renderDrive();
+});
+
 // ---------- Geral ----------
 function render() {
   const ativa = $('.tela.ativa').id;
   if (ativa === 'tela-hoje') renderHoje();
   if (ativa === 'tela-mes') renderMes();
   if (ativa === 'tela-relatorio') renderRelatorio();
-  if (ativa === 'tela-ajustes') preencherAjustes();
+  if (ativa === 'tela-ajustes') { preencherAjustes(); renderDrive(); }
 }
 
-function statusRede() {
-  const el = $('#status-rede');
-  el.textContent = navigator.onLine ? 'online' : 'offline';
-  el.classList.toggle('off', !navigator.onLine);
-}
-window.addEventListener('online', statusRede);
-window.addEventListener('offline', statusRede);
+window.addEventListener('online', () => { statusSync(); sincronizar(); });
+window.addEventListener('offline', statusSync);
 
 // Outra aba ou janela mudou os dados: recarrega.
-window.addEventListener('storage', () => location.reload());
+window.addEventListener('storage', (e) => { if (e.key === 'registro-horas.v1') location.reload(); });
 
 setInterval(() => { if ($('#tela-hoje').classList.contains('ativa')) renderHoje(); }, 15000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  render();
+  sincronizar();
+});
 
 $('#versao').textContent = VERSAO;
-statusRede();
 save();
 render();
+statusSync();
+sincronizar();
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));

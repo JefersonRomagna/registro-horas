@@ -1,9 +1,9 @@
 // Guarda o app no aparelho para abrir sem internet.
 // Ao publicar uma versão nova, mude CACHE para o navegador baixar os arquivos de novo.
-const CACHE = 'registro-horas-v1.0.1';
+const CACHE = 'registro-horas-v1.1.0';
 const ARQUIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/styles.css',
-  'js/app.js', 'js/calc.js', 'js/store.js', 'js/export.js',
+  'js/app.js', 'js/calc.js', 'js/store.js', 'js/export.js', 'js/sync.js', 'js/drive.js', 'js/config.js',
   'vendor/exceljs.min.js', 'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js',
   'icons/icon-192.png', 'icons/icon-512.png',
 ];

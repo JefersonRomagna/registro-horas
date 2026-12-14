@@ -13,7 +13,7 @@
 <body>
   <header class="topo">
     <h1>Registro de Horas</h1>
-    <span id="status-rede" class="rede"></span>
+    <button id="status-sync" class="rede" type="button"></button>
   </header>
 
   <main>
@@ -73,12 +73,25 @@
         <button id="btn-restaurar" class="btn secundario largo">Restaurar backup</button>
         <input type="file" id="arq-xlsx" accept=".xlsx" hidden>
         <input type="file" id="arq-json" accept=".json,application/json" hidden>
-        <p class="dica">Até a sincronização com o Google Drive ficar pronta, os dados ficam só neste aparelho. Baixe um backup de vez em quando.</p>
+        <p class="dica">Com o Google Drive conectado (em Ajustes), os dados sincronizam sozinhos entre celular e PC. O backup é uma cópia extra.</p>
       </div>
     </section>
 
     <!-- AJUSTES -->
     <section id="tela-ajustes" class="tela">
+      <div class="cartao form botoes">
+        <h3>Google Drive</h3>
+        <p id="drive-status" class="dica"></p>
+        <button id="btn-drive-conectar" class="btn largo" type="button">Entrar com Google</button>
+        <button id="btn-drive-sync" class="btn largo" type="button">Sincronizar agora</button>
+        <button id="btn-drive-trocar" class="btn secundario largo" type="button">Trocar conta</button>
+        <button id="btn-drive-sair" class="btn-link perigo" type="button">Desconectar</button>
+        <details>
+          <summary class="dica">Client ID do Google</summary>
+          <label>Client ID<input id="drive-client" autocomplete="off" spellcheck="false" placeholder="....apps.googleusercontent.com"></label>
+          <button id="btn-drive-client" class="btn secundario largo" type="button">Salvar Client ID</button>
+        </details>
+      </div>
       <form id="form-ajustes" class="cartao form">
         <h3>Jornada</h3>
         <label>Jornada de segunda a sexta (horas)<input name="jornadaHoras" type="number" step="0.25" min="0"></label>
