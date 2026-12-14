@@ -35,6 +35,12 @@ drop trigger if exists ajustes_alterado_em on public.ajustes;
 create trigger ajustes_alterado_em before insert or update on public.ajustes
   for each row execute function public.marcar_alterado_em();
 
+-- Libera as tabelas para usuários logados (projetos novos do Supabase não liberam sozinhos).
+-- Quem pode ver o quê continua definido pelas regras RLS logo abaixo.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.dias, public.ajustes to authenticated;
+revoke all on public.dias, public.ajustes from anon;
+
 -- Cada usuário só enxerga e altera os próprios dados.
 alter table public.dias enable row level security;
 alter table public.ajustes enable row level security;
