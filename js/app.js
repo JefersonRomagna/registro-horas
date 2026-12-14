@@ -1,6 +1,6 @@
 import {
   MESES, DIAS_SEMANA, calcDia, resumoMes, feriadosNacionais, fmtMin, toMin, dateKey, pad, brl,
-  horasDecimal, servicosAtivos,
+  horasDecimal, servicosAtivos, parseNum, valoresHora,
 } from './calc.js';
 import {
   db, getDay, setDay, saveSettings, exportBackup, importBackup, save, aoAlterar, aplicarSincronizado,
@@ -11,7 +11,7 @@ import { lerFoto } from './fotos.js';
 import * as drive from './drive.js';
 import { exportarExcel, exportarPdf, lerPlanilha, baixarTexto } from './export.js';
 
-const VERSAO = '1.2.0';
+const VERSAO = '1.2.1';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -240,14 +240,18 @@ function renderRelatorio() {
     ['Horas trabalhadas', fmtMin(r.tot.trab)],
     ['Total de horas extras', fmtMin(r.tot.extra)],
     ['Compensar (banco)', fmtMin(r.tot.compensar)],
-    [`Receber 50% (${horasDecimal(r.tot.h50).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} h × ${brl(s.valorHora50)})`, fmtMin(r.tot.h50)],
-    [`Receber 100% (${horasDecimal(r.tot.h100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} h × ${brl(s.valorHora100)})`, fmtMin(r.tot.h100)],
+    [`Receber 50% (${horasDecimal(r.tot.h50).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} h × ${brl(r.v50)})`, fmtMin(r.tot.h50)],
+    [`Receber 100% (${horasDecimal(r.tot.h100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} h × ${brl(r.v100)})`, fmtMin(r.tot.h100)],
     ['Valor das extras', brl(r.valorExtras)],
     [`Repouso (DSR ${s.dsrPct}%)`, brl(r.valorDsr)],
-    [`Diárias (${r.tot.diarias} × ${brl(s.valorDiaria)})`, brl(r.valorDiarias)],
+    [`Diárias (${r.tot.diarias} × ${brl(parseNum(s.valorDiaria) || 0)})`, brl(r.valorDiarias)],
   ];
   $('#relatorio').innerHTML = `<table class="rel-tabela">${linhas.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}
-    <tr class="total"><td>Extras + DSR</td><td>${brl(r.valorTotalExtras)}</td></tr></table>`;
+    <tr class="total"><td>Extras + DSR</td><td>${brl(r.valorTotalExtras)}</td></tr></table>`
+    + (r.tot.compensar && !r.receber
+      ? '<p class="dica">As extras deste mês estão marcadas como <b>compensar</b>, por isso não geram valor. Para receber, abra o dia na aba Mês e troque para "Receber".</p>'
+      : '')
+    + (!r.tot.extra ? '<p class="dica">Nenhuma hora extra neste mês ainda.</p>' : '');
 }
 
 async function comAviso(fn, ok) {
@@ -289,22 +293,44 @@ $('#arq-xlsx').addEventListener('change', async (e) => {
 function preencherAjustes() {
   const f = $('#form-ajustes');
   const s = db.settings;
-  f.jornadaHoras.value = s.jornadaMin / 60;
+  const fmt = (v) => {
+    const n = parseNum(v);
+    return n == null || !Number.isFinite(n) ? '' : n.toLocaleString('pt-BR', { maximumFractionDigits: 4, useGrouping: false });
+  };
+  f.jornadaHoras.value = fmt(s.jornadaMin / 60);
   f.destinoPadrao.value = s.destinoPadrao;
-  for (const k of ['salarioBase', 'periculosidade', 'divisor', 'valorHora50', 'valorHora100', 'dsrPct', 'valorDiaria']) f[k].value = s[k];
+  for (const k of ['salarioBase', 'periculosidade', 'divisor', 'valorHora50', 'valorHora100', 'dsrPct', 'valorDiaria']) f[k].value = fmt(s[k]);
+  $$('#form-ajustes label').forEach((l) => l.classList.remove('conferir'));
   f.municipiosDiaria.value = s.municipiosDiaria.join('\n');
   mostrarValorHora();
 }
 function mostrarValorHora() {
   const f = $('#form-ajustes');
-  const h = (Number(f.salarioBase.value) + Number(f.periculosidade.value)) / Number(f.divisor.value || 1);
-  $('#valor-hora').textContent = `Valor da hora normal: ${brl(h)} · 1,5× = ${brl(h * 1.5)} · 2× = ${brl(h * 2)}`;
+  const v = valoresHora({
+    salarioBase: f.salarioBase.value, periculosidade: f.periculosidade.value, divisor: f.divisor.value,
+    valorHora50: f.valorHora50.value, valorHora100: f.valorHora100.value,
+  });
+  $('#valor-hora').textContent = `Valor da hora normal: ${brl(v.hora)} · hora 50%: ${brl(v.v50)}${v.auto50 ? ' (automático)' : ''}`
+    + ` · hora 100%: ${brl(v.v100)}${v.auto100 ? ' (automático)' : ''}`;
 }
 $('#form-ajustes').addEventListener('input', mostrarValorHora);
 $('#form-ajustes').addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target;
-  const num = (k) => Number(f[k].value);
+  // Campos obrigatórios precisam ser número; hora 50%/100% podem ficar em branco (automático).
+  const opcionais = ['valorHora50', 'valorHora100'];
+  const errados = [];
+  const vals = {};
+  for (const k of ['jornadaHoras', 'salarioBase', 'periculosidade', 'divisor', 'valorHora50', 'valorHora100', 'dsrPct', 'valorDiaria']) {
+    const v = parseNum(f[k].value);
+    const ok = opcionais.includes(k) ? (v == null || (Number.isFinite(v) && v >= 0)) : (Number.isFinite(v) && v >= 0);
+    const label = f[k].closest('label');
+    label.classList.toggle('conferir', !ok);
+    if (!ok) errados.push(label.childNodes[0].textContent.trim());
+    vals[k] = v;
+  }
+  if (errados.length) { aviso('Confira: ' + errados.join(', ')); return; }
+  const num = (k) => vals[k];
   saveSettings({
     jornadaMin: Math.round(num('jornadaHoras') * 60),
     destinoPadrao: f.destinoPadrao.value,

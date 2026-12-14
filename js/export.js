@@ -2,7 +2,7 @@
 // e importação da planilha antiga. As bibliotecas só carregam quando usadas.
 import {
   MESES, DIAS_SEMANA, resumoMes, dateKey, daysInMonth, fmtMin, brl, horasDecimal,
-  calcDia, feriadosNacionais, pad, documentoDoDia, servicosAtivos, ROTULO_TIPO,
+  calcDia, feriadosNacionais, pad, documentoDoDia, servicosAtivos, ROTULO_TIPO, parseNum,
 } from './calc.js';
 
 const TIPO_EXTENSO = { nota: 'Nota de serviço', protocolo: 'Protocolo', outro: 'Documento' };
@@ -124,7 +124,7 @@ export async function exportarExcel(y, m, days, settings) {
   negrito(`J${lin}`, horasDecimal(r.tot.h50), '0.00');
   negrito(`K${lin}`, horasDecimal(r.tot.h100), '0.00');
   negrito(`N${lin}`, 'VALOR POR DIÁRIA:');
-  negrito(`O${lin}`, settings.valorDiaria, '"R$" #,##0.00');
+  negrito(`O${lin}`, parseNum(settings.valorDiaria) || 0, '"R$" #,##0.00');
   lin += 3;
   negrito(`B${lin}`, 'H.E. TOTAL:');
   negrito(`D${lin}`, r.valorTotalExtras, '"R$" #,##0.00');
@@ -148,13 +148,13 @@ export async function exportarExcel(y, m, days, settings) {
   negrito(`B${lin}`, 'H');
   negrito(`D${lin}`, r.valorHora, '0.00');
   negrito(`B${lin + 1}`, 'H50');
-  negrito(`D${lin + 1}`, Number(settings.valorHora50), '0.00');
+  negrito(`D${lin + 1}`, r.v50, '0.00');
   negrito(`B${lin + 2}`, 'H100');
-  negrito(`D${lin + 2}`, Number(settings.valorHora100), '0.00');
+  negrito(`D${lin + 2}`, r.v100, '0.00');
   negrito(`A${lin + 4}`, 'S.B.');
-  negrito(`B${lin + 4}`, Number(settings.salarioBase), '#,##0.00');
+  negrito(`B${lin + 4}`, parseNum(settings.salarioBase) || 0, '#,##0.00');
   negrito(`A${lin + 5}`, 'PE');
-  negrito(`B${lin + 5}`, Number(settings.periculosidade), '#,##0.00');
+  negrito(`B${lin + 5}`, parseNum(settings.periculosidade) || 0, '#,##0.00');
 
   ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
 
@@ -229,7 +229,7 @@ export async function exportarPdf(y, m, days, settings, { comFotos = false, lerF
       ['Valor extras', brl(r.valorExtras)],
       ['H. repouso (DSR)', brl(r.valorDsr)],
       ['Total extras + DSR', brl(r.valorTotalExtras)],
-      [`Diárias (${r.tot.diarias} × ${brl(settings.valorDiaria)})`, brl(r.valorDiarias)],
+      [`Diárias (${r.tot.diarias} × ${brl(parseNum(settings.valorDiaria) || 0)})`, brl(r.valorDiarias)],
     ],
   });
   const servs = servicosDoMes(y, m, days);

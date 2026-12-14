@@ -98,3 +98,25 @@ test('documento atendido junta o digitado com os serviços fotografados', async 
   };
   assert.equal(documentoDoDia(d), 'NOTAS SR 8024081966; NOTA 70700123456; PROTOCOLO 8052000781');
 });
+
+test('valores digitados com vírgula ou ponto', async () => {
+  const { parseNum } = await import('../js/calc.js');
+  assert.equal(parseNum('6.391,23'), 6391.23);
+  assert.equal(parseNum('6391.23'), 6391.23);
+  assert.equal(parseNum('56,172'), 56.172);
+  assert.equal(parseNum('R$ 78'), 78);
+  assert.equal(parseNum(''), null);
+  assert.ok(Number.isNaN(parseNum('abc')));
+});
+
+test('hora 50%/100% em branco é calculada pelo salário', async () => {
+  const { valoresHora } = await import('../js/calc.js');
+  const v = valoresHora({ salarioBase: 6391.23, periculosidade: 1958.64, divisor: 200, valorHora50: '', valorHora100: null });
+  assert.equal(Math.round(v.hora * 100) / 100, 41.75);
+  assert.equal(Math.round(v.v50 * 100) / 100, 62.62);
+  assert.equal(Math.round(v.v100 * 100) / 100, 83.5);
+  assert.ok(v.auto50 && v.auto100);
+  const fixo = valoresHora({ salarioBase: 6391.23, periculosidade: 1958.64, divisor: 200, valorHora50: 56.172, valorHora100: 83.5 });
+  assert.equal(fixo.v50, 56.172);
+  assert.ok(!fixo.auto50);
+});

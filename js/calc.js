@@ -135,19 +135,43 @@ export function resumoMes(y, m, days, settings) {
     tot.trab += c.trab; tot.extra += c.extra; tot.h50 += c.h50; tot.h100 += c.h100;
     tot.compensar += c.compensar; tot.diarias += c.diaria ? 1 : 0; tot.diasTrab += c.temBatida ? 1 : 0;
   }
-  const valorHora = (Number(settings.salarioBase) + Number(settings.periculosidade)) / Number(settings.divisor);
-  const valorExtras = round2((tot.h50 / 60) * settings.valorHora50 + (tot.h100 / 60) * settings.valorHora100);
-  const valorDsr = round2(valorExtras * settings.dsrPct / 100);
-  const valorDiarias = round2(tot.diarias * settings.valorDiaria);
+  const v = valoresHora(settings);
+  const valorHora = v.hora;
+  const valorExtras = round2((tot.h50 / 60) * v.v50 + (tot.h100 / 60) * v.v100);
+  const valorDsr = round2(valorExtras * (parseNum(settings.dsrPct) || 0) / 100);
+  const valorDiarias = round2(tot.diarias * (parseNum(settings.valorDiaria) || 0));
   return {
-    linhas, tot, valorHora: round2(valorHora), valorExtras, valorDsr,
+    linhas, tot, valorHora: round2(valorHora), v50: v.v50, v100: v.v100, auto50: v.auto50, auto100: v.auto100,
+    valorExtras, valorDsr,
     valorTotalExtras: round2(valorExtras + valorDsr), valorDiarias,
     receber: tot.h50 + tot.h100,
   };
 }
 
 export const round2 = (v) => Math.round(v * 100) / 100;
-export const brl = (v) => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+// Aceita número ou texto digitado ("6.391,23", "6391.23", "56,172", "R$ 78").
+// Vazio vira null; texto inválido vira NaN.
+export function parseNum(v) {
+  if (v == null) return null;
+  if (typeof v === 'number') return v;
+  let t = String(v).replace(/R\$|\s/g, '');
+  if (!t) return null;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  return /^-?\d*\.?\d+$/.test(t) ? Number(t) : NaN;
+}
+
+// Valor da hora normal e das extras. Hora 50%/100% em branco = calculada pelo salário.
+export function valoresHora(s) {
+  const base = (parseNum(s.salarioBase) || 0) + (parseNum(s.periculosidade) || 0);
+  const hora = base / (parseNum(s.divisor) || 200);
+  const v50 = parseNum(s.valorHora50);
+  const v100 = parseNum(s.valorHora100);
+  const auto50 = v50 == null || !Number.isFinite(v50);
+  const auto100 = v100 == null || !Number.isFinite(v100);
+  return { hora, v50: auto50 ? hora * 1.5 : v50, v100: auto100 ? hora * 2 : v100, auto50, auto100 };
+}
+
+export const brl = (v) => (Number.isFinite(v) ? v : 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export const horasDecimal = (min) => round2(min / 60);
 
 // ---------- Serviços (fotos de documentos) ----------
