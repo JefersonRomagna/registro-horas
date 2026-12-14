@@ -1,0 +1,150 @@
+// Regras de cálculo de horas, extras e diárias. Sem dependência de navegador
+// para poder ser testado no Node.
+
+export const MESES = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO',
+  'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
+export const DIAS_SEMANA = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
+
+export const DEFAULT_SETTINGS = {
+  jornadaMin: 480,            // 8h de segunda a sexta
+  salarioBase: 6391.23,
+  periculosidade: 1958.64,
+  divisor: 200,
+  valorHora50: 56.172,        // valor usado na planilha original
+  valorHora100: 83.50,
+  dsrPct: 20,                 // H. REPO. = 20% do valor das extras (planilha: 144,92 / 724,62)
+  valorDiaria: 78,
+  municipiosDiaria: ['Balneário Gaivota', 'Sombrio', 'Santa Rosa do Sul'],
+  destinoPadrao: 'receber',
+};
+
+export const pad = (n) => String(n).padStart(2, '0');
+
+export function toMin(hhmm) {
+  if (!hhmm || typeof hhmm !== 'string') return null;
+  const m = hhmm.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+export function fmtMin(min, { sign = false } = {}) {
+  if (min == null || Number.isNaN(min)) return '';
+  const neg = min < 0;
+  const a = Math.abs(Math.round(min));
+  const s = `${Math.floor(a / 60)}:${pad(a % 60)}`;
+  if (neg) return '-' + s;
+  return sign && a > 0 ? '+' + s : s;
+}
+
+export const dateKey = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+export const daysInMonth = (y, m) => new Date(y, m, 0).getDate();
+
+export function normalize(s) {
+  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+}
+
+function pascoa(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, mes - 1, dia);
+}
+
+// Feriados nacionais. Outros (municipais, pontos facultativos) são marcados no dia.
+export function feriadosNacionais(y) {
+  const fixos = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
+  const set = new Set(fixos.map((md) => `${y}-${md}`));
+  const p = pascoa(y);
+  const sexta = new Date(p.getFullYear(), p.getMonth(), p.getDate() - 2);
+  set.add(dateKey(sexta.getFullYear(), sexta.getMonth() + 1, sexta.getDate()));
+  return set;
+}
+
+// Soma dos pares de batidas (entrada/saída). Um par aberto é ignorado,
+// a não ser que `agoraMin` seja passado (dia em andamento).
+export function trabalhado(punches, agoraMin = null) {
+  const t = (punches || []).map(toMin).filter((v) => v != null);
+  let total = 0;
+  for (let i = 0; i + 1 < t.length; i += 2) {
+    let d = t[i + 1] - t[i];
+    if (d < 0) d += 1440; // virou a meia-noite
+    total += d;
+  }
+  if (t.length % 2 === 1 && agoraMin != null) {
+    let d = agoraMin - t[t.length - 1];
+    if (d < 0) d += 1440;
+    total += d;
+  }
+  return total;
+}
+
+export function tipoDia(key, day, feriados) {
+  const [y, m, d] = key.split('-').map(Number);
+  const dow = new Date(y, m - 1, d).getDay();
+  const feriado = day && day.feriado != null ? day.feriado : feriados.has(key);
+  if (feriado) return { dow, tipo: 'feriado' };
+  if (dow === 0) return { dow, tipo: 'dom' };
+  if (dow === 6) return { dow, tipo: 'sab' };
+  return { dow, tipo: 'util' };
+}
+
+export function ehMunicipioDiaria(municipio, settings) {
+  const n = normalize(municipio);
+  if (!n) return false;
+  return settings.municipiosDiaria.some((m) => {
+    const x = normalize(m);
+    return x && n.includes(x);
+  });
+}
+
+export function calcDia(key, day, settings, feriados, agoraMin = null) {
+  day = day || {};
+  const { dow, tipo } = tipoDia(key, day, feriados);
+  const trab = trabalhado(day.punches, agoraMin);
+  const temBatida = (day.punches || []).length > 0;
+  let extraAuto = 0;
+  if (tipo === 'util') extraAuto = Math.max(0, trab - settings.jornadaMin);
+  else extraAuto = trab;
+  const extra = day.extraManual != null ? day.extraManual : extraAuto;
+  const pct = tipo === 'dom' || tipo === 'feriado' ? 100 : 50;
+  const destino = day.destino || settings.destinoPadrao;
+  const receber = destino === 'receber';
+  const diaria = day.diaria != null ? day.diaria : ehMunicipioDiaria(day.municipio, settings);
+  return {
+    key, dow, tipo, temBatida, trab, extraAuto, extra, pct, destino,
+    h50: receber && pct === 50 ? extra : 0,
+    h100: receber && pct === 100 ? extra : 0,
+    compensar: !receber ? extra : 0,
+    diaria: !!diaria,
+    manual: day.extraManual != null,
+  };
+}
+
+export function resumoMes(y, m, days, settings) {
+  const feriados = feriadosNacionais(y);
+  const linhas = [];
+  const tot = { trab: 0, extra: 0, h50: 0, h100: 0, compensar: 0, diarias: 0, diasTrab: 0 };
+  for (let d = 1; d <= daysInMonth(y, m); d++) {
+    const key = dateKey(y, m, d);
+    const c = calcDia(key, days[key], settings, feriados);
+    linhas.push(c);
+    tot.trab += c.trab; tot.extra += c.extra; tot.h50 += c.h50; tot.h100 += c.h100;
+    tot.compensar += c.compensar; tot.diarias += c.diaria ? 1 : 0; tot.diasTrab += c.temBatida ? 1 : 0;
+  }
+  const valorHora = (Number(settings.salarioBase) + Number(settings.periculosidade)) / Number(settings.divisor);
+  const valorExtras = round2((tot.h50 / 60) * settings.valorHora50 + (tot.h100 / 60) * settings.valorHora100);
+  const valorDsr = round2(valorExtras * settings.dsrPct / 100);
+  const valorDiarias = round2(tot.diarias * settings.valorDiaria);
+  return {
+    linhas, tot, valorHora: round2(valorHora), valorExtras, valorDsr,
+    valorTotalExtras: round2(valorExtras + valorDsr), valorDiarias,
+    receber: tot.h50 + tot.h100,
+  };
+}
+
+export const round2 = (v) => Math.round(v * 100) / 100;
+export const brl = (v) => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export const horasDecimal = (min) => round2(min / 60);

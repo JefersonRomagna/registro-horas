@@ -1,0 +1,337 @@
+import {
+  MESES, DIAS_SEMANA, calcDia, resumoMes, feriadosNacionais, fmtMin, toMin, dateKey, pad, brl,
+  horasDecimal,
+} from './calc.js';
+import { db, getDay, setDay, saveSettings, exportBackup, importBackup, save } from './store.js';
+import { exportarExcel, exportarPdf, lerPlanilha, baixarTexto } from './export.js';
+
+const VERSAO = '1.0.0';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const ROTULOS = ['Entrada', 'Saída almoço', 'Volta almoço', 'Saída'];
+const rotulo = (i) => ROTULOS[i] || (i % 2 === 0 ? 'Entrada extra' : 'Saída extra');
+
+const agora = () => new Date();
+const hojeKey = () => { const d = agora(); return dateKey(d.getFullYear(), d.getMonth() + 1, d.getDate()); };
+const agoraHHMM = () => { const d = agora(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const agoraMin = () => { const d = agora(); return d.getHours() * 60 + d.getMinutes(); };
+
+let mesSel = (() => { const d = agora(); return { y: d.getFullYear(), m: d.getMonth() + 1 }; })();
+
+function aviso(msg) {
+  const el = $('#aviso');
+  el.textContent = msg;
+  el.classList.add('mostrar');
+  clearTimeout(aviso.t);
+  aviso.t = setTimeout(() => el.classList.remove('mostrar'), 2600);
+}
+
+// ---------- Abas ----------
+function irPara(tela) {
+  $$('.abas button').forEach((b) => b.classList.toggle('ativa', b.dataset.tela === tela));
+  $$('.tela').forEach((s) => s.classList.toggle('ativa', s.id === `tela-${tela}`));
+  render();
+}
+$$('.abas button').forEach((b) => b.addEventListener('click', () => irPara(b.dataset.tela)));
+
+// ---------- Hoje ----------
+function renderHoje() {
+  const key = hojeKey();
+  const dia = getDay(key);
+  const p = dia.punches || [];
+  $('#hoje-data').textContent = agora().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#relogio').textContent = agoraHHMM();
+  $('#btn-ponto').textContent = `Bater ponto: ${rotulo(p.length)}`;
+  $('#hoje-batidas').innerHTML = p.map((h, i) => `<li><span>${rotulo(i)}</span><strong>${h}</strong></li>`).join('')
+    || '<li><span>Nenhuma batida hoje</span></li>';
+  const aberto = p.length % 2 === 1;
+  const c = calcDia(key, dia, db.settings, feriadosNacionais(agora().getFullYear()), aberto ? agoraMin() : null);
+  $('#hoje-trab').textContent = fmtMin(c.trab);
+  $('#hoje-extra').textContent = fmtMin(c.extra);
+  $('#btn-desfazer').hidden = p.length === 0;
+}
+
+$('#btn-ponto').addEventListener('click', () => {
+  const key = hojeKey();
+  const dia = getDay(key);
+  const p = [...(dia.punches || [])];
+  const h = agoraHHMM();
+  if (p[p.length - 1] === h) { aviso('Batida já registrada neste minuto.'); return; }
+  p.push(h);
+  setDay(key, { ...dia, punches: p });
+  if (navigator.vibrate) navigator.vibrate(60);
+  aviso(`${rotulo(p.length - 1)} registrada às ${h}`);
+  render();
+});
+
+$('#btn-desfazer').addEventListener('click', () => {
+  const key = hojeKey();
+  const dia = getDay(key);
+  const p = [...(dia.punches || [])];
+  if (!p.length) return;
+  if (!confirm(`Apagar a batida das ${p[p.length - 1]}?`)) return;
+  p.pop();
+  setDay(key, { ...dia, punches: p });
+  render();
+});
+
+$('#btn-editar-hoje').addEventListener('click', () => abrirDia(hojeKey()));
+
+// ---------- Mês ----------
+function tituloMes() { const n = MESES[mesSel.m - 1]; return `${n[0]}${n.slice(1).toLowerCase()} de ${mesSel.y}`; }
+
+$$('[data-mes]').forEach((b) => b.addEventListener('click', () => {
+  let { y, m } = mesSel;
+  m += Number(b.dataset.mes);
+  if (m < 1) { m = 12; y--; }
+  if (m > 12) { m = 1; y++; }
+  mesSel = { y, m };
+  render();
+}));
+
+function cardsResumo(r) {
+  return [
+    ['Horas extras', fmtMin(r.tot.extra)],
+    ['Receber 50%', fmtMin(r.tot.h50)],
+    ['Receber 100%', fmtMin(r.tot.h100)],
+    ['Compensar', fmtMin(r.tot.compensar)],
+    ['Diárias', `${r.tot.diarias} · ${brl(r.valorDiarias)}`],
+    ['Extras + DSR', brl(r.valorTotalExtras)],
+  ].map(([a, b]) => `<div><span>${a}</span><strong>${b}</strong></div>`).join('');
+}
+
+function renderMes() {
+  $('#titulo-mes').textContent = tituloMes();
+  const r = resumoMes(mesSel.y, mesSel.m, db.days, db.settings);
+  $('#resumo-mes').innerHTML = cardsResumo(r);
+  const hk = hojeKey();
+  $('#lista-dias').innerHTML = r.linhas.map((c, i) => {
+    const d = db.days[c.key] || {};
+    const p = d.punches || [];
+    const tags = [];
+    if (c.extra) tags.push(c.destino === 'compensar' ? '<span class="tag c">C</span>' : '<span class="tag r">R</span>');
+    if (c.diaria) tags.push('<span class="tag d">D</span>');
+    if (c.tipo === 'feriado') tags.push('<span class="tag f">F</span>');
+    const txt = [d.justificativa, d.documento].filter(Boolean).map(esc).join(' · ');
+    const cls = [c.tipo !== 'util' ? 'fds' : '', c.key === hk ? 'hoje' : ''].join(' ');
+    return `<tr data-key="${c.key}" class="${cls}">
+      <td class="dia"><b>${pad(i + 1)}</b><small>${DIAS_SEMANA[c.dow]}</small></td>
+      <td class="bat">${p.join(' ') || '—'}</td>
+      <td>${c.temBatida ? fmtMin(c.trab) : ''}</td>
+      <td class="extra">${c.extra ? fmtMin(c.extra) + (c.manual ? ' ✎' : '') : ''}<div>${tags.join('')}</div></td>
+      <td class="pc texto">${txt}</td>
+    </tr>`;
+  }).join('');
+}
+$('#lista-dias').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-key]');
+  if (tr) abrirDia(tr.dataset.key);
+});
+
+// ---------- Diálogo do dia ----------
+let diaAberto = null;
+
+function camposBatidas(punches) {
+  const n = Math.max(4, punches.length + (punches.length % 2));
+  $('#dlg-batidas').innerHTML = Array.from({ length: n }, (_, i) =>
+    `<label>${rotulo(i)}<input type="time" data-i="${i}" value="${punches[i] || ''}"></label>`).join('');
+}
+
+function lerBatidasDialogo() {
+  return $$('#dlg-batidas input').map((i) => i.value).filter(Boolean);
+}
+
+function diaDoFormulario() {
+  const f = $('#form-dia');
+  const sel = (v) => (v === '' ? null : v === '1');
+  const em = f.extraManual.value.trim();
+  return {
+    ...getDay(diaAberto),
+    punches: lerBatidasDialogo(),
+    justificativa: f.justificativa.value.trim(),
+    municipio: f.municipio.value.trim(),
+    documento: f.documento.value.trim(),
+    destino: f.destino.value,
+    feriado: sel(f.feriado.value),
+    diaria: sel(f.diaria.value),
+    extraManual: em ? toMin(em) : null,
+  };
+}
+
+function atualizarCalcDialogo() {
+  const d = diaDoFormulario();
+  const [y] = diaAberto.split('-').map(Number);
+  const c = calcDia(diaAberto, d, db.settings, feriadosNacionais(y));
+  const tipo = { util: 'dia útil', sab: 'sábado (50%)', dom: 'domingo (100%)', feriado: 'feriado (100%)' }[c.tipo];
+  $('#dlg-calc').innerHTML = `Trabalhado <b>${fmtMin(c.trab)}</b> · extra automática <b>${fmtMin(c.extraAuto)}</b>`
+    + (c.manual ? ` · usando <b>${fmtMin(c.extra)}</b> (à mão)` : '') + ` · ${tipo}`
+    + (c.diaria ? ' · <b>conta diária</b>' : '');
+}
+
+function abrirDia(key) {
+  diaAberto = key;
+  const d = getDay(key);
+  const [y, m, dd] = key.split('-').map(Number);
+  const dt = new Date(y, m - 1, dd);
+  $('#dlg-titulo').textContent = dt.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  camposBatidas(d.punches || []);
+  const f = $('#form-dia');
+  f.justificativa.value = d.justificativa || '';
+  f.municipio.value = d.municipio || '';
+  f.documento.value = d.documento || '';
+  f.destino.value = d.destino || db.settings.destinoPadrao;
+  f.feriado.value = d.feriado == null ? '' : d.feriado ? '1' : '0';
+  f.diaria.value = d.diaria == null ? '' : d.diaria ? '1' : '0';
+  f.extraManual.value = d.extraManual != null ? fmtMin(d.extraManual) : '';
+  $('#lista-municipios').innerHTML = municipiosConhecidos().map((x) => `<option value="${esc(x)}">`).join('');
+  atualizarCalcDialogo();
+  $('#dlg-dia').showModal();
+}
+
+function municipiosConhecidos() {
+  const s = new Set(db.settings.municipiosDiaria);
+  Object.values(db.days).forEach((d) => d.municipio && s.add(d.municipio));
+  return [...s].sort();
+}
+
+$('#form-dia').addEventListener('input', atualizarCalcDialogo);
+$('#btn-add-par').addEventListener('click', () => {
+  const p = lerBatidasDialogo();
+  const n = $$('#dlg-batidas input').length;
+  camposBatidas(p.concat(Array(Math.max(0, n - p.length)).fill('')).slice(0, n));
+  const box = $('#dlg-batidas');
+  for (let i = n; i < n + 2; i++) box.insertAdjacentHTML('beforeend', `<label>${rotulo(i)}<input type="time" data-i="${i}"></label>`);
+});
+$('#btn-limpar-dia').addEventListener('click', () => {
+  if (!confirm('Apagar todas as batidas e informações deste dia?')) return;
+  setDay(diaAberto, { punches: [] });
+  $('#dlg-dia').close();
+  render();
+});
+$('#form-dia').addEventListener('submit', (e) => {
+  if (e.submitter && e.submitter.value === 'cancelar') return;
+  const em = $('#form-dia').extraManual.value.trim();
+  if (em && toMin(em) == null) { e.preventDefault(); aviso('Extra à mão: use o formato h:mm, ex.: 1:30'); return; }
+  setDay(diaAberto, diaDoFormulario());
+  aviso('Dia salvo');
+  render();
+});
+
+// ---------- Relatório ----------
+function renderRelatorio() {
+  $('.titulo-mes-rel').textContent = tituloMes();
+  const r = resumoMes(mesSel.y, mesSel.m, db.days, db.settings);
+  const s = db.settings;
+  const linhas = [
+    ['Dias com batida', r.tot.diasTrab],
+    ['Horas trabalhadas', fmtMin(r.tot.trab)],
+    ['Total de horas extras', fmtMin(r.tot.extra)],
+    ['Compensar (banco)', fmtMin(r.tot.compensar)],
+    [`Receber 50% (${horasDecimal(r.tot.h50).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} h × ${brl(s.valorHora50)})`, fmtMin(r.tot.h50)],
+    [`Receber 100% (${horasDecimal(r.tot.h100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} h × ${brl(s.valorHora100)})`, fmtMin(r.tot.h100)],
+    ['Valor das extras', brl(r.valorExtras)],
+    [`Repouso (DSR ${s.dsrPct}%)`, brl(r.valorDsr)],
+    [`Diárias (${r.tot.diarias} × ${brl(s.valorDiaria)})`, brl(r.valorDiarias)],
+  ];
+  $('#relatorio').innerHTML = `<table class="rel-tabela">${linhas.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}
+    <tr class="total"><td>Extras + DSR</td><td>${brl(r.valorTotalExtras)}</td></tr></table>`;
+}
+
+async function comAviso(fn, ok) {
+  try { await fn(); if (ok) aviso(ok); } catch (e) { console.error(e); alert('Erro: ' + e.message); }
+}
+$('#btn-excel').addEventListener('click', () => comAviso(() => exportarExcel(mesSel.y, mesSel.m, db.days, db.settings), 'Excel gerado'));
+$('#btn-pdf').addEventListener('click', () => comAviso(() => exportarPdf(mesSel.y, mesSel.m, db.days, db.settings), 'PDF gerado'));
+$('#btn-backup').addEventListener('click', () => {
+  baixarTexto(exportBackup(), `registro-horas-backup-${hojeKey()}.json`);
+});
+$('#btn-restaurar').addEventListener('click', () => $('#arq-json').click());
+$('#arq-json').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  await comAviso(async () => { const n = importBackup(await f.text()); aviso(`${n} dia(s) restaurado(s)`); render(); });
+});
+$('#btn-importar-xlsx').addEventListener('click', () => $('#arq-xlsx').click());
+$('#arq-xlsx').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  await comAviso(async () => {
+    const { ano, mes, dias } = await lerPlanilha(f, db.settings);
+    const n = Object.keys(dias).length;
+    const existentes = Object.keys(dias).filter((k) => (db.days[k]?.punches || []).length).length;
+    let msg = `Encontrei ${n} dia(s) em ${MESES[mes - 1].toLowerCase()} de ${ano}.`;
+    if (existentes) msg += `\n${existentes} já têm lançamento no app e serão substituídos.`;
+    if (!confirm(msg + '\nImportar?')) return;
+    for (const [k, d] of Object.entries(dias)) setDay(k, d);
+    mesSel = { y: ano, m: mes };
+    aviso('Planilha importada');
+    render();
+  });
+});
+
+// ---------- Ajustes ----------
+function preencherAjustes() {
+  const f = $('#form-ajustes');
+  const s = db.settings;
+  f.jornadaHoras.value = s.jornadaMin / 60;
+  f.destinoPadrao.value = s.destinoPadrao;
+  for (const k of ['salarioBase', 'periculosidade', 'divisor', 'valorHora50', 'valorHora100', 'dsrPct', 'valorDiaria']) f[k].value = s[k];
+  f.municipiosDiaria.value = s.municipiosDiaria.join('\n');
+  mostrarValorHora();
+}
+function mostrarValorHora() {
+  const f = $('#form-ajustes');
+  const h = (Number(f.salarioBase.value) + Number(f.periculosidade.value)) / Number(f.divisor.value || 1);
+  $('#valor-hora').textContent = `Valor da hora normal: ${brl(h)} · 1,5× = ${brl(h * 1.5)} · 2× = ${brl(h * 2)}`;
+}
+$('#form-ajustes').addEventListener('input', mostrarValorHora);
+$('#form-ajustes').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const num = (k) => Number(f[k].value);
+  saveSettings({
+    jornadaMin: Math.round(num('jornadaHoras') * 60),
+    destinoPadrao: f.destinoPadrao.value,
+    salarioBase: num('salarioBase'), periculosidade: num('periculosidade'), divisor: num('divisor') || 200,
+    valorHora50: num('valorHora50'), valorHora100: num('valorHora100'), dsrPct: num('dsrPct'),
+    valorDiaria: num('valorDiaria'),
+    municipiosDiaria: f.municipiosDiaria.value.split('\n').map((x) => x.trim()).filter(Boolean),
+  });
+  aviso('Ajustes salvos');
+});
+
+// ---------- Geral ----------
+function render() {
+  const ativa = $('.tela.ativa').id;
+  if (ativa === 'tela-hoje') renderHoje();
+  if (ativa === 'tela-mes') renderMes();
+  if (ativa === 'tela-relatorio') renderRelatorio();
+  if (ativa === 'tela-ajustes') preencherAjustes();
+}
+
+function statusRede() {
+  const el = $('#status-rede');
+  el.textContent = navigator.onLine ? 'online' : 'offline';
+  el.classList.toggle('off', !navigator.onLine);
+}
+window.addEventListener('online', statusRede);
+window.addEventListener('offline', statusRede);
+
+// Outra aba ou janela mudou os dados: recarrega.
+window.addEventListener('storage', () => location.reload());
+
+setInterval(() => { if ($('#tela-hoje').classList.contains('ativa')) renderHoje(); }, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+
+$('#versao').textContent = VERSAO;
+statusRede();
+save();
+render();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+}

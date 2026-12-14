@@ -1,0 +1,85 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  calcDia, resumoMes, trabalhado, feriadosNacionais, DEFAULT_SETTINGS, fmtMin, toMin, ehMunicipioDiaria,
+} from '../js/calc.js';
+
+const S = DEFAULT_SETTINGS;
+const F = feriadosNacionais(2026);
+
+test('horas trabalhadas somam os pares de batidas', () => {
+  assert.equal(fmtMin(trabalhado(['07:55', '11:50', '12:20', '15:02'])), '6:37');
+  assert.equal(fmtMin(trabalhado(['08:06', '12:01', '12:31', '17:27'])), '8:51');
+  assert.equal(fmtMin(trabalhado(['08:00', '12:00', '13:00', '17:00', '19:00', '20:30'])), '9:30');
+  assert.equal(trabalhado(['08:00']), 0);
+  assert.equal(trabalhado(['08:00'], toMin('10:30')), 150);
+});
+
+test('dia útil: extra é o que passa de 8h', () => {
+  const c = calcDia('2026-12-09', { punches: ['07:35', '11:41', '12:11', '17:12'] }, S, F);
+  assert.equal(c.tipo, 'util');
+  assert.equal(fmtMin(c.extra), '1:07');
+  assert.equal(c.h50, c.extra);
+  assert.equal(c.h100, 0);
+});
+
+test('sábado: tudo é extra 50%', () => {
+  const c = calcDia('2026-12-12', { punches: ['06:35', '12:02', '12:32', '15:08'] }, S, F);
+  assert.equal(c.tipo, 'sab');
+  assert.equal(fmtMin(c.h50), '8:03');
+});
+
+test('domingo e feriado: tudo é extra 100%', () => {
+  const dom = calcDia('2026-12-13', { punches: ['08:00', '10:00'] }, S, F);
+  assert.equal(dom.h100, 120);
+  const natal = calcDia('2026-12-25', { punches: ['08:00', '09:00'] }, S, F);
+  assert.equal(natal.tipo, 'feriado');
+  assert.equal(natal.h100, 60);
+  const sextaSanta = calcDia('2026-04-03', { punches: ['08:00', '09:00'] }, S, F);
+  assert.equal(sextaSanta.tipo, 'feriado');
+  const marcado = calcDia('2026-12-14', { punches: ['08:00', '09:00'], feriado: true }, S, F);
+  assert.equal(marcado.h100, 60);
+});
+
+test('compensar não entra no valor a receber', () => {
+  const c = calcDia('2026-12-02', { punches: ['08:00', '12:00', '13:00', '18:00'], destino: 'compensar' }, S, F);
+  assert.equal(c.compensar, 60);
+  assert.equal(c.h50, 0);
+});
+
+test('extra ajustada à mão prevalece', () => {
+  const c = calcDia('2026-12-01', { punches: ['07:55', '11:50', '12:20', '15:02'], extraManual: 10 }, S, F);
+  assert.equal(c.extra, 10);
+  assert.equal(c.extraAuto, 0);
+});
+
+test('diária pelos municípios configurados', () => {
+  assert.ok(ehMunicipioDiaria('BAL. GAIVOTA / SOMBRIO', S));
+  assert.ok(ehMunicipioDiaria('santa rosa do sul', S));
+  assert.ok(ehMunicipioDiaria('Balneário Gaivota', S));
+  assert.ok(!ehMunicipioDiaria('CRICIUMA', S));
+});
+
+test('mês de dezembro/2026 confere com a planilha', () => {
+  const R = 'receber', C = 'compensar';
+  const days = {
+    '2026-12-01': { punches: ['07:55', '11:50', '12:20', '15:02'], extraManual: 10, destino: C },
+    '2026-12-02': { punches: ['08:06', '12:01', '12:31', '17:27'], extraManual: 56, destino: C },
+    '2026-12-03': { punches: ['08:13', '12:08', '12:39', '17:26'], destino: C },
+    '2026-12-07': { punches: ['08:02', '11:57', '12:27', '17:13'], extraManual: 46, destino: C },
+    '2026-12-08': { punches: ['07:57', '12:25', '12:55', '14:57'], extraManual: 28, destino: C },
+    '2026-12-09': { punches: ['07:35', '11:41', '12:11', '17:12'], destino: R, municipio: 'BAL. GAIVOTA / SOMBRIO' },
+    '2026-12-10': { punches: ['07:52', '12:15', '12:45', '17:24'], destino: R },
+    '2026-12-11': { punches: ['08:01', '12:34', '13:04', '18:31'], destino: R, municipio: 'BAL. ARROIO DO SILVA' },
+    '2026-12-12': { punches: ['06:35', '12:02', '12:32', '15:08'], destino: R },
+    '2026-12-14': { punches: ['08:15', '12:10', '12:40', '16:00'], extraManual: 0 },
+  };
+  const r = resumoMes(2026, 12, days, S);
+  assert.equal(fmtMin(r.tot.extra), '15:14');      // planilha I38
+  assert.equal(fmtMin(r.tot.compensar), '3:02');   // I6+I7+I8+I12+I13
+  assert.equal(fmtMin(r.tot.h50), '12:12');        // soma de J14..J17
+  assert.equal(r.tot.diarias, 1);
+  assert.equal(r.valorHora, 41.75);
+  // Com 12,9 h (valor da planilha) daria 724,62 e DSR 144,92
+  assert.equal(Math.round(12.9 * S.valorHora50 * 100) / 100, 724.62);
+});

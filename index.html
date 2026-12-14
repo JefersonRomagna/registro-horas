@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b5cad">
+  <title>Registro de Horas</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topo">
+    <h1>Registro de Horas</h1>
+    <span id="status-rede" class="rede"></span>
+  </header>
+
+  <main>
+    <!-- HOJE -->
+    <section id="tela-hoje" class="tela ativa">
+      <div class="cartao hoje">
+        <div id="hoje-data" class="hoje-data"></div>
+        <div id="relogio" class="relogio">--:--</div>
+        <button id="btn-ponto" class="btn-ponto">Bater ponto</button>
+        <ol id="hoje-batidas" class="batidas"></ol>
+        <div class="hoje-totais">
+          <div><span>Trabalhado</span><strong id="hoje-trab">0:00</strong></div>
+          <div><span>Extra</span><strong id="hoje-extra">0:00</strong></div>
+        </div>
+        <button id="btn-desfazer" class="btn-link" hidden>Desfazer última batida</button>
+      </div>
+      <div class="cartao">
+        <button id="btn-editar-hoje" class="btn secundario largo">Detalhes do dia (justificativa, município, documento)</button>
+      </div>
+    </section>
+
+    <!-- MÊS -->
+    <section id="tela-mes" class="tela">
+      <div class="nav-mes">
+        <button class="btn-icone" data-mes="-1" aria-label="Mês anterior">‹</button>
+        <h2 id="titulo-mes"></h2>
+        <button class="btn-icone" data-mes="1" aria-label="Próximo mês">›</button>
+      </div>
+      <div id="resumo-mes" class="resumo"></div>
+      <div class="tabela-wrap">
+        <table class="tabela-mes">
+          <thead>
+            <tr><th>Dia</th><th>Batidas</th><th>Trab.</th><th>Extra</th><th class="pc">Justificativa / documento</th></tr>
+          </thead>
+          <tbody id="lista-dias"></tbody>
+        </table>
+      </div>
+      <p class="dica">Toque num dia para lançar ou corrigir. <span class="tag c">C</span> = compensar, <span class="tag r">R</span> = receber, <span class="tag d">D</span> = diária, <span class="tag f">F</span> = feriado, ✎ = extra ajustada à mão.</p>
+    </section>
+
+    <!-- RELATÓRIO -->
+    <section id="tela-relatorio" class="tela">
+      <div class="nav-mes">
+        <button class="btn-icone" data-mes="-1" aria-label="Mês anterior">‹</button>
+        <h2 class="titulo-mes-rel"></h2>
+        <button class="btn-icone" data-mes="1" aria-label="Próximo mês">›</button>
+      </div>
+      <div id="relatorio" class="cartao"></div>
+      <div class="cartao botoes">
+        <button id="btn-excel" class="btn largo">Exportar Excel</button>
+        <button id="btn-pdf" class="btn largo">Exportar PDF</button>
+      </div>
+      <div class="cartao botoes">
+        <h3>Dados</h3>
+        <button id="btn-importar-xlsx" class="btn secundario largo">Importar planilha antiga (.xlsx)</button>
+        <button id="btn-backup" class="btn secundario largo">Baixar backup (.json)</button>
+        <button id="btn-restaurar" class="btn secundario largo">Restaurar backup</button>
+        <input type="file" id="arq-xlsx" accept=".xlsx" hidden>
+        <input type="file" id="arq-json" accept=".json,application/json" hidden>
+        <p class="dica">Até a sincronização com o Google Drive ficar pronta, os dados ficam só neste aparelho. Baixe um backup de vez em quando.</p>
+      </div>
+    </section>
+
+    <!-- AJUSTES -->
+    <section id="tela-ajustes" class="tela">
+      <form id="form-ajustes" class="cartao form">
+        <h3>Jornada</h3>
+        <label>Jornada de segunda a sexta (horas)<input name="jornadaHoras" type="number" step="0.25" min="0"></label>
+        <label>Destino padrão das extras
+          <select name="destinoPadrao"><option value="receber">Receber</option><option value="compensar">Compensar</option></select>
+        </label>
+        <h3>Valores</h3>
+        <label>Salário-base (R$)<input name="salarioBase" type="number" step="0.01"></label>
+        <label>Periculosidade (R$)<input name="periculosidade" type="number" step="0.01"></label>
+        <label>Divisor<input name="divisor" type="number" step="1"></label>
+        <p class="dica" id="valor-hora"></p>
+        <label>Valor hora extra 50% (R$)<input name="valorHora50" type="number" step="0.01"></label>
+        <label>Valor hora extra 100% (R$)<input name="valorHora100" type="number" step="0.01"></label>
+        <label>Repouso (DSR) sobre extras (%)<input name="dsrPct" type="number" step="0.1"></label>
+        <h3>Diárias</h3>
+        <label>Valor da diária (R$)<input name="valorDiaria" type="number" step="0.01"></label>
+        <label>Municípios que dão diária (um por linha)<textarea name="municipiosDiaria" rows="4"></textarea></label>
+        <button class="btn largo" type="submit">Salvar ajustes</button>
+        <p class="versao">Versão <span id="versao"></span></p>
+      </form>
+    </section>
+  </main>
+
+  <nav class="abas">
+    <button data-tela="hoje" class="ativa">Hoje</button>
+    <button data-tela="mes">Mês</button>
+    <button data-tela="relatorio">Relatório</button>
+    <button data-tela="ajustes">Ajustes</button>
+  </nav>
+
+  <dialog id="dlg-dia">
+    <form id="form-dia" method="dialog" class="form">
+      <h3 id="dlg-titulo" tabindex="-1" autofocus></h3>
+      <div id="dlg-batidas" class="dlg-batidas"></div>
+      <button type="button" id="btn-add-par" class="btn-link">+ adicionar entrada/saída</button>
+      <p id="dlg-calc" class="dlg-calc"></p>
+      <label>Justificativa<input name="justificativa" autocomplete="off"></label>
+      <label>Município<input name="municipio" list="lista-municipios" autocomplete="off"></label>
+      <datalist id="lista-municipios"></datalist>
+      <label>Documento atendido<input name="documento" autocomplete="off" placeholder="ex.: Nota 70700316695"></label>
+      <div class="linha">
+        <label>Extras vão para
+          <select name="destino"><option value="receber">Receber</option><option value="compensar">Compensar</option></select>
+        </label>
+        <label>Tipo do dia
+          <select name="feriado"><option value="">Automático</option><option value="1">Feriado (100%)</option><option value="0">Não é feriado</option></select>
+        </label>
+      </div>
+      <div class="linha">
+        <label>Diária
+          <select name="diaria"><option value="">Automático</option><option value="1">Sim</option><option value="0">Não</option></select>
+        </label>
+        <label>Extra ajustada à mão<input name="extraManual" placeholder="automático" inputmode="numeric" pattern="\d{1,2}:\d{2}"></label>
+      </div>
+      <div class="dlg-acoes">
+        <button type="button" id="btn-limpar-dia" class="btn-link perigo">Limpar dia</button>
+        <span></span>
+        <button value="cancelar" formnovalidate class="btn secundario">Cancelar</button>
+        <button value="salvar" class="btn">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="aviso" class="aviso" role="status"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
