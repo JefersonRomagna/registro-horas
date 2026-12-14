@@ -57,6 +57,7 @@ test('diária pelos municípios configurados', () => {
   assert.ok(ehMunicipioDiaria('BAL. GAIVOTA / SOMBRIO', S));
   assert.ok(ehMunicipioDiaria('santa rosa do sul', S));
   assert.ok(ehMunicipioDiaria('Balneário Gaivota', S));
+  assert.ok(ehMunicipioDiaria('BAL. ARROIO DO SILVA', S));
   assert.ok(!ehMunicipioDiaria('CRICIUMA', S));
 });
 
@@ -78,7 +79,7 @@ test('mês de dezembro/2026 confere com a planilha', () => {
   assert.equal(fmtMin(r.tot.extra), '15:14');      // planilha I38
   assert.equal(fmtMin(r.tot.compensar), '3:02');   // I6+I7+I8+I12+I13
   assert.equal(fmtMin(r.tot.h50), '12:12');        // soma de J14..J17
-  assert.equal(r.tot.diarias, 1);
+  assert.equal(r.tot.diarias, 2);
   assert.equal(r.valorHora, 41.75);
   // Com 12,9 h (valor da planilha) daria 724,62 e DSR 144,92
   assert.equal(Math.round(12.9 * S.valorHora50 * 100) / 100, 724.62);

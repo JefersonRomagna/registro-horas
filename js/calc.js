@@ -14,7 +14,7 @@ export const DEFAULT_SETTINGS = {
   valorHora100: 83.50,
   dsrPct: 20,                 // H. REPO. = 20% do valor das extras (planilha: 144,92 / 724,62)
   valorDiaria: 78,
-  municipiosDiaria: ['Balneário Gaivota', 'Sombrio', 'Santa Rosa do Sul'],
+  municipiosDiaria: ['Balneário Gaivota', 'Sombrio', 'Santa Rosa do Sul', 'Balneário Arroio do Silva'],
   destinoPadrao: 'receber',
 };
 
@@ -41,7 +41,8 @@ export const daysInMonth = (y, m) => new Date(y, m, 0).getDate();
 
 export function normalize(s) {
   return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+    .replace(/[^a-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase()
+    .replace(/\bBALNEARIO\b/g, 'BAL').replace(/\bSTA\b/g, 'SANTA');
 }
 
 function pascoa(y) {

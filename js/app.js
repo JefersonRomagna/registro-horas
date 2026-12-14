@@ -5,7 +5,7 @@ import {
 import { db, getDay, setDay, saveSettings, exportBackup, importBackup, save } from './store.js';
 import { exportarExcel, exportarPdf, lerPlanilha, baixarTexto } from './export.js';
 
-const VERSAO = '1.0.0';
+const VERSAO = '1.0.1';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
