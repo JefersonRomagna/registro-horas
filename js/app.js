@@ -11,7 +11,7 @@ import { lerFoto } from './fotos.js';
 import * as drive from './drive.js';
 import { exportarExcel, exportarPdf, lerPlanilha, baixarTexto } from './export.js';
 
-const VERSAO = '1.2.1';
+const VERSAO = '1.2.2';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -177,7 +177,7 @@ function atualizarCalcDialogo() {
   const tipo = { util: 'dia útil', sab: 'sábado (50%)', dom: 'domingo (100%)', feriado: 'feriado (100%)' }[c.tipo];
   $('#dlg-calc').innerHTML = `Trabalhado <b>${fmtMin(c.trab)}</b> · extra automática <b>${fmtMin(c.extraAuto)}</b>`
     + (c.manual ? ` · usando <b>${fmtMin(c.extra)}</b> (à mão)` : '') + ` · ${tipo}`
-    + (c.diaria ? ' · <b>conta diária</b>' : '');
+    + (c.diaria ? ` · <b>conta diária</b>${c.municipioDiaria ? ' (' + esc(c.municipioDiaria) + ')' : ''}` : '');
 }
 
 function abrirDia(key) {

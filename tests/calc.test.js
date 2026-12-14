@@ -120,3 +120,29 @@ test('hora 50%/100% em branco é calculada pelo salário', async () => {
   assert.equal(fixo.v50, 56.172);
   assert.ok(!fixo.auto50);
 });
+
+test('diária: um serviço em município da lista conta 1 diária no dia', () => {
+  const dia = {
+    punches: ['11:40', '11:54', '12:40', '13:23'],
+    municipio: 'MARACAJA',
+    servicos: [
+      { id: 'a', municipio: 'MARACAJA' },
+      { id: 'b', municipio: 'SOMBRIO' },
+      { id: 'c', municipio: 'BAL. GAIVOTA' },
+    ],
+  };
+  const c = calcDia('2026-12-14', dia, S, F);
+  assert.equal(c.diaria, true);
+  assert.equal(c.municipioDiaria, 'SOMBRIO');
+  const r = resumoMes(2026, 12, { '2026-12-14': dia }, S);
+  assert.equal(r.tot.diarias, 1);
+  assert.equal(r.valorDiarias, 78);
+});
+
+test('diária: serviço removido ou fora da lista não conta; marcação manual prevalece', () => {
+  const dia = { municipio: 'CRICIUMA', servicos: [{ id: 'b', removido: true }, { id: 'c', municipio: 'MARACAJA' }] };
+  assert.equal(calcDia('2026-12-14', dia, S, F).diaria, false);
+  assert.equal(calcDia('2026-12-14', { ...dia, diaria: true }, S, F).diaria, true);
+  const comSombrio = { ...dia, servicos: [{ id: 'd', municipio: 'Sombrio' }], diaria: false };
+  assert.equal(calcDia('2026-12-14', comSombrio, S, F).diaria, false);
+});

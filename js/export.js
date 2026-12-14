@@ -92,7 +92,7 @@ export async function exportarExcel(y, m, days, settings) {
     if (p.length > 4) just += ` (batidas extras: ${p.slice(4).join(' ')})`;
     if (c.tipo === 'feriado') just = ('FERIADO ' + just).trim();
     ws.getCell(`L${row}`).value = just;
-    if (c.diaria) ws.getCell(`N${row}`).value = (d.municipio || '').toUpperCase();
+    if (c.diaria) ws.getCell(`N${row}`).value = c.municipioDiaria.toUpperCase();
     ws.getCell(`O${row}`).value = documentoDoDia(d);
     for (const col of ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'N', 'O', 'P']) {
       const cell = ws.getCell(`${col}${row}`);
@@ -197,7 +197,7 @@ export async function exportarPdf(y, m, days, settings, { comFotos = false, lerF
       c.temBatida ? fmtMin(c.trab) : '', c.extra ? fmtMin(c.extra) : '',
       c.h50 ? fmtMin(c.h50) : '', c.h100 ? fmtMin(c.h100) : '',
       (d.justificativa || '') + (p.length > 4 ? ` (+ ${p.slice(4).join(' ')})` : ''),
-      c.diaria ? (d.municipio || '').toUpperCase() : '', documentoDoDia(d),
+      c.diaria ? c.municipioDiaria.toUpperCase() : '', documentoDoDia(d),
     ];
   });
   doc.autoTable({

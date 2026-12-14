@@ -113,13 +113,17 @@ export function calcDia(key, day, settings, feriados, agoraMin = null) {
   const pct = tipo === 'dom' || tipo === 'feriado' ? 100 : 50;
   const destino = day.destino || settings.destinoPadrao;
   const receber = destino === 'receber';
-  const diaria = day.diaria != null ? day.diaria : ehMunicipioDiaria(day.municipio, settings);
+  // Diária: 1 por dia se o município do dia ou de qualquer serviço do dia estiver na lista.
+  const candidatos = [day.municipio, ...servicosAtivos(day).map((s) => s.municipio)].filter(Boolean);
+  const municipioDiaria = candidatos.find((m) => ehMunicipioDiaria(m, settings)) || '';
+  const diaria = day.diaria != null ? day.diaria : !!municipioDiaria;
   return {
     key, dow, tipo, temBatida, trab, extraAuto, extra, pct, destino,
     h50: receber && pct === 50 ? extra : 0,
     h100: receber && pct === 100 ? extra : 0,
     compensar: !receber ? extra : 0,
     diaria: !!diaria,
+    municipioDiaria: diaria ? (municipioDiaria || day.municipio || '') : '',
     manual: day.extraManual != null,
   };
 }
