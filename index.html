@@ -29,7 +29,7 @@
         <ol id="hoje-batidas" class="batidas"></ol>
         <div class="hoje-totais">
           <div><span>Trabalhado</span><strong id="hoje-trab">0:00</strong></div>
-          <div><span>Extra</span><strong id="hoje-extra">0:00</strong></div>
+          <div><span id="hoje-extra-rot">Extra</span><strong id="hoje-extra">0:00</strong></div>
         </div>
         <button id="btn-desfazer" class="btn-link" hidden>Desfazer última batida</button>
       </div>
@@ -62,7 +62,7 @@
           <tbody id="lista-dias"></tbody>
         </table>
       </div>
-      <p class="dica">Toque num dia para lançar ou corrigir. <span class="tag c">C</span> = compensar, <span class="tag r">R</span> = receber, <span class="tag d">D</span> = diária, <span class="tag f">F</span> = feriado, ✎ = extra ajustada à mão.</p>
+      <p class="dica">Toque num dia para lançar ou corrigir. <span class="tag c">C</span> = compensar, <span class="tag r">R</span> = receber, <span class="tag d">D</span> = diária, <span class="tag f">F</span> = feriado, ✎ = extra ajustada à mão, <span class="neg">-0:30</span> = horas a menos (a compensar).</p>
     </section>
 
     <!-- RELATÓRIO -->
@@ -120,7 +120,10 @@
       </form>
       <form id="form-ajustes" class="cartao form" novalidate>
         <h3>Jornada</h3>
-        <label>Jornada de segunda a sexta (horas)<input name="jornadaHoras" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label>Manhã, segunda a sexta (horas)<input name="jornadaManha" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label>Tarde, segunda a sexta (horas)<input name="jornadaTarde" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label>Tolerância por período (minutos)<input name="tolerancia" type="text" inputmode="decimal" autocomplete="off"></label>
+        <p class="dica">Em cada período, até a tolerância para mais ou para menos não conta. Passou disso, conta a diferença inteira: a mais vira hora extra, a menos vira hora a compensar.</p>
         <label>Destino padrão das extras
           <select name="destinoPadrao"><option value="receber">Receber</option><option value="compensar">Compensar</option></select>
         </label>

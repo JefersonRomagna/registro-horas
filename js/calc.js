@@ -6,7 +6,10 @@ export const MESES = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO'
 export const DIAS_SEMANA = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
 
 export const DEFAULT_SETTINGS = {
-  jornadaMin: 480,            // 8h de segunda a sexta
+  jornadaMin: 480,            // 8h de segunda a sexta (manhã + tarde)
+  jornadaManha: 240,          // 4h de manhã
+  jornadaTarde: 240,          // 4h à tarde
+  tolerancia: 5,              // minutos, para mais ou para menos, em cada período
   salarioBase: 6391.23,
   periculosidade: 1958.64,
   divisor: 200,
@@ -101,15 +104,63 @@ export function ehMunicipioDiaria(municipio, settings) {
   });
 }
 
+// Durações de cada par de batidas (entrada/saída); o par aberto conta até agora.
+export function periodos(punches, agoraMin = null) {
+  const t = (punches || []).map(toMin).filter((v) => v != null);
+  const r = [];
+  for (let i = 0; i < t.length; i += 2) {
+    let fim = i + 1 < t.length ? t[i + 1] : agoraMin;
+    if (fim == null) break;
+    let d = fim - t[i];
+    if (d < 0) d += 1440;
+    r.push(d);
+  }
+  return r;
+}
+
+export function jornadas(settings) {
+  const manha = parseNum(settings.jornadaManha);
+  const tarde = parseNum(settings.jornadaTarde);
+  const tol = parseNum(settings.tolerancia);
+  const total = parseNum(settings.jornadaMin) || 480;
+  return {
+    manha: Number.isFinite(manha) && manha != null ? manha : total / 2,
+    tarde: Number.isFinite(tarde) && tarde != null ? tarde : total / 2,
+    tol: Number.isFinite(tol) && tol != null ? tol : 5,
+  };
+}
+
+// Saldo de um dia útil, em minutos (positivo = extra, negativo = a compensar).
+// Manhã e tarde são comparadas cada uma com sua jornada; diferença de até
+// `tol` minutos (para mais ou para menos) é ignorada, acima disso conta inteira.
+// Um par só (sem intervalo) é comparado com a jornada inteira. Pares além do
+// segundo (voltou a trabalhar à noite) contam inteiros como extra.
+export function saldoUtil(punches, settings, agoraMin = null) {
+  const p = periodos(punches, agoraMin);
+  if (!p.length) return 0;
+  const { manha, tarde, tol } = jornadas(settings);
+  const ajusta = (d) => (Math.abs(d) <= tol ? 0 : d);
+  if (p.length === 1) return ajusta(p[0] - (manha + tarde));
+  let s = ajusta(p[0] - manha) + ajusta(p[1] - tarde);
+  for (let i = 2; i < p.length; i++) s += p[i];
+  return s;
+}
+
 export function calcDia(key, day, settings, feriados, agoraMin = null) {
   day = day || {};
   const { dow, tipo } = tipoDia(key, day, feriados);
   const trab = trabalhado(day.punches, agoraMin);
   const temBatida = (day.punches || []).length > 0;
   let extraAuto = 0;
-  if (tipo === 'util') extraAuto = Math.max(0, trab - settings.jornadaMin);
-  else extraAuto = trab;
+  let faltaAuto = 0;
+  if (tipo === 'util') {
+    const s = saldoUtil(day.punches, settings, agoraMin);
+    extraAuto = Math.max(0, s);
+    // Dia em andamento: ainda não dá para dizer que faltou hora.
+    faltaAuto = agoraMin == null ? Math.max(0, -s) : 0;
+  } else extraAuto = trab;
   const extra = day.extraManual != null ? day.extraManual : extraAuto;
+  const falta = day.extraManual != null ? 0 : faltaAuto;
   const pct = tipo === 'dom' || tipo === 'feriado' ? 100 : 50;
   const destino = day.destino || settings.destinoPadrao;
   const receber = destino === 'receber';
@@ -122,6 +173,7 @@ export function calcDia(key, day, settings, feriados, agoraMin = null) {
     h50: receber && pct === 50 ? extra : 0,
     h100: receber && pct === 100 ? extra : 0,
     compensar: !receber ? extra : 0,
+    falta,
     diaria: !!diaria,
     municipioDiaria: diaria ? (municipioDiaria || day.municipio || '') : '',
     manual: day.extraManual != null,
@@ -131,13 +183,13 @@ export function calcDia(key, day, settings, feriados, agoraMin = null) {
 export function resumoMes(y, m, days, settings) {
   const feriados = feriadosNacionais(y);
   const linhas = [];
-  const tot = { trab: 0, extra: 0, h50: 0, h100: 0, compensar: 0, diarias: 0, diasTrab: 0 };
+  const tot = { trab: 0, extra: 0, h50: 0, h100: 0, compensar: 0, falta: 0, diarias: 0, diasTrab: 0 };
   for (let d = 1; d <= daysInMonth(y, m); d++) {
     const key = dateKey(y, m, d);
     const c = calcDia(key, days[key], settings, feriados);
     linhas.push(c);
     tot.trab += c.trab; tot.extra += c.extra; tot.h50 += c.h50; tot.h100 += c.h100;
-    tot.compensar += c.compensar; tot.diarias += c.diaria ? 1 : 0; tot.diasTrab += c.temBatida ? 1 : 0;
+    tot.compensar += c.compensar; tot.falta += c.falta; tot.diarias += c.diaria ? 1 : 0; tot.diasTrab += c.temBatida ? 1 : 0;
   }
   const v = valoresHora(settings);
   const valorHora = v.hora;
@@ -149,6 +201,7 @@ export function resumoMes(y, m, days, settings) {
     valorExtras, valorDsr,
     valorTotalExtras: round2(valorExtras + valorDsr), valorDiarias,
     receber: tot.h50 + tot.h100,
+    saldoBanco: tot.compensar - tot.falta,
   };
 }
 

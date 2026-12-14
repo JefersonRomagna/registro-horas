@@ -76,8 +76,11 @@ test('mês de dezembro/2026 confere com a planilha', () => {
     '2026-12-14': { punches: ['08:15', '12:10', '12:40', '16:00'], extraManual: 0 },
   };
   const r = resumoMes(2026, 12, days, S);
-  assert.equal(fmtMin(r.tot.extra), '15:14');      // planilha I38
-  assert.equal(fmtMin(r.tot.compensar), '3:02');   // I6+I7+I8+I12+I13
+  // Planilha: 15:14 e 3:02. Pela regra por período (4h + 4h, tolerância 5 min)
+  // o dia 03 vira 0:47 (manhã 3:55 cai na tolerância; tarde 4:47), não 0:42.
+  assert.equal(fmtMin(r.tot.extra), '15:19');
+  assert.equal(fmtMin(r.tot.compensar), '3:07');
+  assert.equal(r.tot.falta, 0);
   assert.equal(fmtMin(r.tot.h50), '12:12');        // soma de J14..J17
   assert.equal(r.tot.diarias, 2);
   assert.equal(r.valorHora, 41.75);
@@ -145,4 +148,54 @@ test('diária: serviço removido ou fora da lista não conta; marcação manual 
   assert.equal(calcDia('2026-12-14', { ...dia, diaria: true }, S, F).diaria, true);
   const comSombrio = { ...dia, servicos: [{ id: 'd', municipio: 'Sombrio' }], diaria: false };
   assert.equal(calcDia('2026-12-14', comSombrio, S, F).diaria, false);
+});
+
+test('tolerância de 5 minutos por período (manhã 4h, tarde 4h)', () => {
+  const dia = (p) => calcDia('2026-12-09', { punches: p }, S, F);
+  // dentro da tolerância nos dois períodos: nada
+  let c = dia(['08:00', '12:05', '13:00', '16:55']);
+  assert.equal(c.extra, 0); assert.equal(c.falta, 0);
+  // 6 min a mais de manhã conta inteiro
+  c = dia(['08:00', '12:06', '13:00', '17:00']);
+  assert.equal(c.extra, 6); assert.equal(c.falta, 0);
+  // 6 min a menos à tarde vira hora a compensar
+  c = dia(['08:00', '12:00', '13:00', '16:54']);
+  assert.equal(c.extra, 0); assert.equal(c.falta, 6);
+  // a menos de manhã e a mais à tarde: saldo do dia
+  c = dia(['08:20', '12:00', '13:00', '17:50']);
+  assert.equal(c.extra, 30); assert.equal(c.falta, 0);
+  c = dia(['08:30', '12:00', '13:00', '17:10']);
+  assert.equal(c.extra, 0); assert.equal(c.falta, 20);
+  // terceiro par (voltou à noite) é todo extra
+  c = dia(['08:00', '12:00', '13:00', '17:00', '19:00', '20:00']);
+  assert.equal(c.extra, 60);
+  // um par só: compara com 8h
+  c = dia(['08:00', '15:00']);
+  assert.equal(c.falta, 60);
+  // dia em andamento não acusa falta
+  c = calcDia('2026-12-09', { punches: ['08:00', '12:00', '13:00'] }, S, F, toMin('14:00'));
+  assert.equal(c.falta, 0);
+  // extra à mão anula a falta
+  c = calcDia('2026-12-09', { punches: ['08:00', '12:00', '13:00', '16:00'], extraManual: 0 }, S, F);
+  assert.equal(c.falta, 0);
+  // sábado continua tudo extra
+  c = calcDia('2026-12-12', { punches: ['08:00', '10:00'] }, S, F);
+  assert.equal(c.extra, 120); assert.equal(c.falta, 0);
+});
+
+test('relatório soma horas a menos e saldo do banco', () => {
+  const days = {
+    '2026-12-07': { punches: ['08:00', '12:00', '13:00', '17:40'], destino: 'compensar' },
+    '2026-12-08': { punches: ['08:00', '12:00', '13:00', '16:00'] },
+  };
+  const r = resumoMes(2026, 12, days, S);
+  assert.equal(r.tot.compensar, 40);
+  assert.equal(r.tot.falta, 60);
+  assert.equal(r.saldoBanco, -20);
+});
+
+test('ajustes antigos só com jornadaMin continuam funcionando', () => {
+  const antigo = { ...S }; delete antigo.jornadaManha; delete antigo.jornadaTarde; delete antigo.tolerancia;
+  const c = calcDia('2026-12-09', { punches: ['08:00', '12:00', '13:00', '17:30'] }, antigo, F);
+  assert.equal(c.extra, 30);
 });

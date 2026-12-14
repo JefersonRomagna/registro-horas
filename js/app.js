@@ -1,6 +1,6 @@
 import {
   MESES, DIAS_SEMANA, calcDia, resumoMes, feriadosNacionais, fmtMin, toMin, dateKey, pad, brl,
-  horasDecimal, servicosAtivos, parseNum, valoresHora,
+  horasDecimal, servicosAtivos, parseNum, valoresHora, jornadas,
 } from './calc.js';
 import { db, getDay, setDay, saveSettings, save, limparDia, aoAlterar } from './store.js';
 import * as nuvem from './nuvem.js';
@@ -9,7 +9,7 @@ import { lerFoto } from './fotos.js';
 import { gerarBackup, lerBackup, restaurarBackup, apagarTudo } from './backup.js';
 import { exportarExcel, exportarPdf, lerPlanilha, baixarArquivo } from './export.js';
 
-const VERSAO = '1.4.1';
+const VERSAO = '1.5.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,7 +53,10 @@ function renderHoje() {
   const aberto = p.length % 2 === 1;
   const c = calcDia(key, dia, db.settings, feriadosNacionais(agora().getFullYear()), aberto ? agoraMin() : null);
   $('#hoje-trab').textContent = fmtMin(c.trab);
-  $('#hoje-extra').textContent = fmtMin(c.extra);
+  const falta = c.falta > 0;
+  $('#hoje-extra').textContent = falta ? '-' + fmtMin(c.falta) : fmtMin(c.extra);
+  $('#hoje-extra').classList.toggle('neg', falta);
+  $('#hoje-extra-rot').textContent = falta ? 'A compensar' : 'Extra';
   $('#btn-desfazer').hidden = p.length === 0;
   renderLista($('#hoje-servicos'), key);
 }
@@ -102,6 +105,7 @@ function cardsResumo(r) {
     ['Receber 50%', fmtMin(r.tot.h50)],
     ['Receber 100%', fmtMin(r.tot.h100)],
     ['Compensar', fmtMin(r.tot.compensar)],
+    ['Horas a menos', r.tot.falta ? '-' + fmtMin(r.tot.falta) : '0:00'],
     ['Diárias', `${r.tot.diarias} · ${brl(r.valorDiarias)}`],
     ['Extras + DSR', brl(r.valorTotalExtras)],
   ].map(([a, b]) => `<div><span>${a}</span><strong>${b}</strong></div>`).join('');
@@ -128,7 +132,7 @@ function renderMes() {
       <td class="dia"><b>${pad(i + 1)}</b><small>${DIAS_SEMANA[c.dow]}</small></td>
       <td class="bat">${p.join(' ') || '—'}</td>
       <td>${c.temBatida ? fmtMin(c.trab) : ''}</td>
-      <td class="extra">${c.extra ? fmtMin(c.extra) + (c.manual ? ' ✎' : '') : ''}<div>${tags.join('')}</div></td>
+      <td class="extra">${c.extra ? fmtMin(c.extra) + (c.manual ? ' ✎' : '') : ''}${c.falta ? `<span class="neg">-${fmtMin(c.falta)}</span>` : ''}<div>${tags.join('')}</div></td>
       <td class="pc texto">${txt}</td>
     </tr>`;
   }).join('');
@@ -174,6 +178,7 @@ function atualizarCalcDialogo() {
   const c = calcDia(diaAberto, d, db.settings, feriadosNacionais(y));
   const tipo = { util: 'dia útil', sab: 'sábado (50%)', dom: 'domingo (100%)', feriado: 'feriado (100%)' }[c.tipo];
   $('#dlg-calc').innerHTML = `Trabalhado <b>${fmtMin(c.trab)}</b> · extra automática <b>${fmtMin(c.extraAuto)}</b>`
+    + (c.falta ? ` · <b class="neg">a compensar ${fmtMin(c.falta)}</b>` : '')
     + (c.manual ? ` · usando <b>${fmtMin(c.extra)}</b> (à mão)` : '') + ` · ${tipo}`
     + (c.diaria ? ` · <b>conta diária</b>${c.municipioDiaria ? ' (' + esc(c.municipioDiaria) + ')' : ''}` : '');
 }
@@ -237,7 +242,9 @@ function renderRelatorio() {
     ['Dias com batida', r.tot.diasTrab],
     ['Horas trabalhadas', fmtMin(r.tot.trab)],
     ['Total de horas extras', fmtMin(r.tot.extra)],
-    ['Compensar (banco)', fmtMin(r.tot.compensar)],
+    ['Extras para o banco (compensar)', fmtMin(r.tot.compensar)],
+    ['Horas a menos (a compensar)', r.tot.falta ? '-' + fmtMin(r.tot.falta) : '0:00'],
+    ['Saldo do banco de horas', (r.saldoBanco < 0 ? '-' : '') + fmtMin(Math.abs(r.saldoBanco))],
     [`Receber 50% (${horasDecimal(r.tot.h50).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} h × ${brl(r.v50)})`, fmtMin(r.tot.h50)],
     [`Receber 100% (${horasDecimal(r.tot.h100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} h × ${brl(r.v100)})`, fmtMin(r.tot.h100)],
     ['Valor das extras', brl(r.valorExtras)],
@@ -340,7 +347,10 @@ function preencherAjustes() {
     const n = parseNum(v);
     return n == null || !Number.isFinite(n) ? '' : n.toLocaleString('pt-BR', { maximumFractionDigits: 4, useGrouping: false });
   };
-  f.jornadaHoras.value = fmt(s.jornadaMin / 60);
+  const j = jornadas(s);
+  f.jornadaManha.value = fmt(j.manha / 60);
+  f.jornadaTarde.value = fmt(j.tarde / 60);
+  f.tolerancia.value = fmt(j.tol);
   f.destinoPadrao.value = s.destinoPadrao;
   for (const k of ['salarioBase', 'periculosidade', 'divisor', 'valorHora50', 'valorHora100', 'dsrPct', 'valorDiaria']) f[k].value = fmt(s[k]);
   $$('#form-ajustes label').forEach((l) => l.classList.remove('conferir'));
@@ -364,7 +374,7 @@ $('#form-ajustes').addEventListener('submit', (e) => {
   const opcionais = ['valorHora50', 'valorHora100'];
   const errados = [];
   const vals = {};
-  for (const k of ['jornadaHoras', 'salarioBase', 'periculosidade', 'divisor', 'valorHora50', 'valorHora100', 'dsrPct', 'valorDiaria']) {
+  for (const k of ['jornadaManha', 'jornadaTarde', 'tolerancia', 'salarioBase', 'periculosidade', 'divisor', 'valorHora50', 'valorHora100', 'dsrPct', 'valorDiaria']) {
     const v = parseNum(f[k].value);
     const ok = opcionais.includes(k) ? (v == null || (Number.isFinite(v) && v >= 0)) : (Number.isFinite(v) && v >= 0);
     const label = f[k].closest('label');
@@ -375,7 +385,10 @@ $('#form-ajustes').addEventListener('submit', (e) => {
   if (errados.length) { aviso('Confira: ' + errados.join(', ')); return; }
   const num = (k) => vals[k];
   saveSettings({
-    jornadaMin: Math.round(num('jornadaHoras') * 60),
+    jornadaManha: Math.round(num('jornadaManha') * 60),
+    jornadaTarde: Math.round(num('jornadaTarde') * 60),
+    jornadaMin: Math.round(num('jornadaManha') * 60) + Math.round(num('jornadaTarde') * 60),
+    tolerancia: num('tolerancia'),
     destinoPadrao: f.destinoPadrao.value,
     salarioBase: num('salarioBase'), periculosidade: num('periculosidade'), divisor: num('divisor') || 200,
     valorHora50: num('valorHora50'), valorHora100: num('valorHora100'), dsrPct: num('dsrPct'),

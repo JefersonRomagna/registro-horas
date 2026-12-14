@@ -141,6 +141,12 @@ export async function exportarExcel(y, m, days, settings) {
   lin += 1;
   negrito(`H${lin}`, 'RECEBER:');
   negrito(`I${lin}`, fracDia(r.receber), '[h]:mm');
+  lin += 1;
+  negrito(`H${lin}`, 'H. A MENOS:');
+  negrito(`I${lin}`, fracDia(r.tot.falta), '[h]:mm');
+  lin += 1;
+  negrito(`H${lin}`, 'SALDO BANCO:');
+  negrito(`I${lin}`, (r.saldoBanco < 0 ? '-' : '') + fmtMin(Math.abs(r.saldoBanco)));
   lin += 2;
   negrito(`B${lin}`, 'H. DIÁRIAS:');
   negrito(`D${lin}`, fracDia(settings.jornadaMin), '[h]:mm');
@@ -194,7 +200,7 @@ export async function exportarPdf(y, m, days, settings, { comFotos = false, lerF
     return [
       pad(i + 1), DIAS_SEMANA[c.dow] + (c.tipo === 'feriado' ? ' (F)' : ''),
       p[0] || '', p[1] || '', p[2] || '', p[3] || '',
-      c.temBatida ? fmtMin(c.trab) : '', c.extra ? fmtMin(c.extra) : '',
+      c.temBatida ? fmtMin(c.trab) : '', c.extra ? fmtMin(c.extra) : '', c.falta ? '-' + fmtMin(c.falta) : '',
       c.h50 ? fmtMin(c.h50) : '', c.h100 ? fmtMin(c.h100) : '',
       (d.justificativa || '') + (p.length > 4 ? ` (+ ${p.slice(4).join(' ')})` : ''),
       c.diaria ? c.municipioDiaria.toUpperCase() : '', documentoDoDia(d),
@@ -202,15 +208,16 @@ export async function exportarPdf(y, m, days, settings, { comFotos = false, lerF
   });
   doc.autoTable({
     startY: 23,
-    head: [['Dia', 'Sem', 'E1', 'S1', 'E2', 'S2', 'H. dia', 'H. extra', '50%', '100%', 'Justificativa', 'Município (diária)', 'Documento atendido']],
+    head: [['Dia', 'Sem', 'E1', 'S1', 'E2', 'S2', 'H. dia', 'H. extra', 'A menos', '50%', '100%', 'Justificativa', 'Município (diária)', 'Documento atendido']],
     body: corpo,
     styles: { fontSize: 7, cellPadding: 1 },
     headStyles: { fillColor: [11, 92, 173] },
-    columnStyles: { 10: { cellWidth: 70 }, 11: { cellWidth: 30 }, 12: { cellWidth: 45 } },
+    columnStyles: { 11: { cellWidth: 64 }, 12: { cellWidth: 30 }, 13: { cellWidth: 45 } },
     didParseCell: (h) => {
       if (h.section === 'body') {
         const c = r.linhas[h.row.index];
         if (c.dow === 0 || c.dow === 6 || c.tipo === 'feriado') h.cell.styles.fillColor = [240, 240, 240];
+        if (h.column.index === 8 && c.falta) h.cell.styles.textColor = [198, 40, 40];
       }
     },
   });
@@ -225,7 +232,9 @@ export async function exportarPdf(y, m, days, settings, { comFotos = false, lerF
       ['Total horas extras', fmtMin(r.tot.extra)],
       ['Extras 50% (receber)', `${fmtMin(r.tot.h50)}  (${horasDecimal(r.tot.h50).toFixed(2)} h)`],
       ['Extras 100% (receber)', `${fmtMin(r.tot.h100)}  (${horasDecimal(r.tot.h100).toFixed(2)} h)`],
-      ['Compensar (banco)', fmtMin(r.tot.compensar)],
+      ['Extras para o banco (compensar)', fmtMin(r.tot.compensar)],
+      ['Horas a menos (a compensar)', r.tot.falta ? '-' + fmtMin(r.tot.falta) : '0:00'],
+      ['Saldo do banco de horas', (r.saldoBanco < 0 ? '-' : '') + fmtMin(Math.abs(r.saldoBanco))],
       ['Valor extras', brl(r.valorExtras)],
       ['H. repouso (DSR)', brl(r.valorDsr)],
       ['Total extras + DSR', brl(r.valorTotalExtras)],

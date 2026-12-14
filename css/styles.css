@@ -158,3 +158,5 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 #btn-sync.girando .seta { animation: girar 1s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
 .txt-erro { color: var(--vermelho); }
+.neg { color: #c62828; font-weight: 600; }
+.tabela-mes .extra .neg { display: block; }
