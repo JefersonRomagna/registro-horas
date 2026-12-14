@@ -161,11 +161,20 @@ test('tolerância de 5 minutos por período (manhã 4h, tarde 4h)', () => {
   // 6 min a menos à tarde vira hora a compensar
   c = dia(['08:00', '12:00', '13:00', '16:54']);
   assert.equal(c.extra, 0); assert.equal(c.falta, 6);
-  // a menos de manhã e a mais à tarde: saldo do dia
+  // a menos de manhã e a mais à tarde: um período não compensa o outro
   c = dia(['08:20', '12:00', '13:00', '17:50']);
-  assert.equal(c.extra, 30); assert.equal(c.falta, 0);
+  assert.equal(c.extra, 50); assert.equal(c.falta, 20);
   c = dia(['08:30', '12:00', '13:00', '17:10']);
-  assert.equal(c.extra, 0); assert.equal(c.falta, 20);
+  assert.equal(c.extra, 10); assert.equal(c.falta, 30);
+  // planilha dia 08: manhã +28, tarde curta
+  c = dia(['07:57', '12:25', '12:55', '14:57']);
+  assert.equal(c.extra, 28); assert.equal(c.falta, 118);
+  // hora do almoço com só a manhã fechada: não acusa falta do dia inteiro
+  c = calcDia('2026-12-09', { punches: ['08:00', '12:00'] }, S, F, toMin('12:30'));
+  assert.equal(c.falta, 0); assert.equal(c.extra, 0);
+  // manhã curta já fechada e tarde em andamento: a falta da manhã aparece
+  c = calcDia('2026-12-09', { punches: ['08:30', '12:00', '13:00'] }, S, F, toMin('14:00'));
+  assert.equal(c.falta, 30);
   // terceiro par (voltou à noite) é todo extra
   c = dia(['08:00', '12:00', '13:00', '17:00', '19:00', '20:00']);
   assert.equal(c.extra, 60);

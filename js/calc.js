@@ -130,20 +130,29 @@ export function jornadas(settings) {
   };
 }
 
-// Saldo de um dia útil, em minutos (positivo = extra, negativo = a compensar).
-// Manhã e tarde são comparadas cada uma com sua jornada; diferença de até
-// `tol` minutos (para mais ou para menos) é ignorada, acima disso conta inteira.
+// Extra e falta de um dia útil, em minutos. Cada período é avaliado sozinho,
+// sem compensar um com o outro: manhã e tarde são comparadas cada uma com sua
+// jornada; diferença de até `tol` minutos (para mais ou para menos) não conta,
+// acima disso conta inteira (a mais = extra, a menos = a compensar).
 // Um par só (sem intervalo) é comparado com a jornada inteira. Pares além do
 // segundo (voltou a trabalhar à noite) contam inteiros como extra.
+// Dia em andamento (agoraMin informado): o último período ainda não acusa falta.
 export function saldoUtil(punches, settings, agoraMin = null) {
   const p = periodos(punches, agoraMin);
-  if (!p.length) return 0;
+  const r = { extra: 0, falta: 0 };
+  if (!p.length) return r;
+  const emAndamento = agoraMin != null;
   const { manha, tarde, tol } = jornadas(settings);
-  const ajusta = (d) => (Math.abs(d) <= tol ? 0 : d);
-  if (p.length === 1) return ajusta(p[0] - (manha + tarde));
-  let s = ajusta(p[0] - manha) + ajusta(p[1] - tarde);
-  for (let i = 2; i < p.length; i++) s += p[i];
-  return s;
+  const conta = (d, podeFaltar) => {
+    if (Math.abs(d) <= tol) return;
+    if (d > 0) r.extra += d;
+    else if (podeFaltar) r.falta += -d;
+  };
+  if (p.length === 1) { conta(p[0] - (manha + tarde), !emAndamento); return r; }
+  conta(p[0] - manha, true);
+  conta(p[1] - tarde, !emAndamento || p.length > 2);
+  for (let i = 2; i < p.length; i++) r.extra += p[i];
+  return r;
 }
 
 export function calcDia(key, day, settings, feriados, agoraMin = null) {
@@ -155,9 +164,8 @@ export function calcDia(key, day, settings, feriados, agoraMin = null) {
   let faltaAuto = 0;
   if (tipo === 'util') {
     const s = saldoUtil(day.punches, settings, agoraMin);
-    extraAuto = Math.max(0, s);
-    // Dia em andamento: ainda não dá para dizer que faltou hora.
-    faltaAuto = agoraMin == null ? Math.max(0, -s) : 0;
+    extraAuto = s.extra;
+    faltaAuto = s.falta;
   } else extraAuto = trab;
   const extra = day.extraManual != null ? day.extraManual : extraAuto;
   const falta = day.extraManual != null ? 0 : faltaAuto;
@@ -180,13 +188,13 @@ export function calcDia(key, day, settings, feriados, agoraMin = null) {
   };
 }
 
-export function resumoMes(y, m, days, settings) {
+export function resumoMes(y, m, days, settings, { hoje = null, agoraMin = null } = {}) {
   const feriados = feriadosNacionais(y);
   const linhas = [];
   const tot = { trab: 0, extra: 0, h50: 0, h100: 0, compensar: 0, falta: 0, diarias: 0, diasTrab: 0 };
   for (let d = 1; d <= daysInMonth(y, m); d++) {
     const key = dateKey(y, m, d);
-    const c = calcDia(key, days[key], settings, feriados);
+    const c = calcDia(key, days[key], settings, feriados, key === hoje ? agoraMin : null);
     linhas.push(c);
     tot.trab += c.trab; tot.extra += c.extra; tot.h50 += c.h50; tot.h100 += c.h100;
     tot.compensar += c.compensar; tot.falta += c.falta; tot.diarias += c.diaria ? 1 : 0; tot.diasTrab += c.temBatida ? 1 : 0;

@@ -9,7 +9,7 @@ import { lerFoto } from './fotos.js';
 import { gerarBackup, lerBackup, restaurarBackup, apagarTudo } from './backup.js';
 import { exportarExcel, exportarPdf, lerPlanilha, baixarArquivo } from './export.js';
 
-const VERSAO = '1.5.0';
+const VERSAO = '1.5.1';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -50,13 +50,10 @@ function renderHoje() {
   $('#btn-ponto').textContent = `Bater ponto: ${rotulo(p.length)}`;
   $('#hoje-batidas').innerHTML = p.map((h, i) => `<li><span>${rotulo(i)}</span><strong>${h}</strong></li>`).join('')
     || '<li><span>Nenhuma batida hoje</span></li>';
-  const aberto = p.length % 2 === 1;
-  const c = calcDia(key, dia, db.settings, feriadosNacionais(agora().getFullYear()), aberto ? agoraMin() : null);
+  const c = calcDia(key, dia, db.settings, feriadosNacionais(agora().getFullYear()), agoraMin());
   $('#hoje-trab').textContent = fmtMin(c.trab);
-  const falta = c.falta > 0;
-  $('#hoje-extra').textContent = falta ? '-' + fmtMin(c.falta) : fmtMin(c.extra);
-  $('#hoje-extra').classList.toggle('neg', falta);
-  $('#hoje-extra-rot').textContent = falta ? 'A compensar' : 'Extra';
+  $('#hoje-extra').innerHTML = fmtMin(c.extra) + (c.falta ? ` <span class="neg">-${fmtMin(c.falta)}</span>` : '');
+  $('#hoje-extra-rot').textContent = c.falta ? 'Extra / a compensar' : 'Extra';
   $('#btn-desfazer').hidden = p.length === 0;
   renderLista($('#hoje-servicos'), key);
 }
@@ -113,7 +110,7 @@ function cardsResumo(r) {
 
 function renderMes() {
   $('#titulo-mes').textContent = tituloMes();
-  const r = resumoMes(mesSel.y, mesSel.m, db.days, db.settings);
+  const r = resumoMes(mesSel.y, mesSel.m, db.days, db.settings, { hoje: hojeKey(), agoraMin: agoraMin() });
   $('#resumo-mes').innerHTML = cardsResumo(r);
   const hk = hojeKey();
   $('#lista-dias').innerHTML = r.linhas.map((c, i) => {
@@ -236,7 +233,7 @@ $('#form-dia').addEventListener('submit', (e) => {
 // ---------- Relatório ----------
 function renderRelatorio() {
   $('.titulo-mes-rel').textContent = tituloMes();
-  const r = resumoMes(mesSel.y, mesSel.m, db.days, db.settings);
+  const r = resumoMes(mesSel.y, mesSel.m, db.days, db.settings, { hoje: hojeKey(), agoraMin: agoraMin() });
   const s = db.settings;
   const linhas = [
     ['Dias com batida', r.tot.diasTrab],
