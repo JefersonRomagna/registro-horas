@@ -23,7 +23,7 @@ npm test
 ## Etapas
 1. Ponto offline, cálculo do mês, Excel/PDF ✅
 2. Login Google e sincronização com o Google Drive ✅
-3. Foto do documento com leitura automática (OCR)
+3. Foto do documento com leitura automática (OCR) ✅
 
 ## Sincronização com o Google Drive
 
@@ -43,3 +43,13 @@ O login do Google dura cerca de 1 hora. Depois disso, o botão ☁ no topo mostr
    Origens JavaScript autorizadas: `https://jefersonromagna.github.io`
 5. Copie o **Client ID** (termina em `.apps.googleusercontent.com`) e coloque em `js/config.js`
    (ou em Ajustes → Client ID do Google).
+
+## Foto do serviço (leitura automática)
+- **Hoje → 📷 Fotografar documento** (ou "Da galeria"; no PC, pela edição do dia).
+- O texto é lido no próprio aparelho, sem internet (Tesseract, `vendor/tesseract/`).
+  Se a foto estiver de lado, o app gira e lê de novo sozinho.
+- Os campos são extraídos pelos rótulos dos documentos Celesc (`js/extrair.js`):
+  nº da nota de serviço ou protocolo, cliente, instalação, endereço e município.
+  Campos duvidosos ficam marcados em laranja para conferir.
+- A foto fica no aparelho (IndexedDB) e, com o Drive conectado, vai para a pasta `Registro de Horas/Fotos`.
+- O número entra na coluna "Documento atendido" do Excel/PDF, e o mês ganha a aba "Serviços".

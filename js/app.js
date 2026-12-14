@@ -1,15 +1,17 @@
 import {
   MESES, DIAS_SEMANA, calcDia, resumoMes, feriadosNacionais, fmtMin, toMin, dateKey, pad, brl,
-  horasDecimal,
+  horasDecimal, servicosAtivos,
 } from './calc.js';
 import {
   db, getDay, setDay, saveSettings, exportBackup, importBackup, save, aoAlterar, aplicarSincronizado,
 } from './store.js';
 import { mesclar } from './sync.js';
+import { iniciarServicos, renderLista, enviarFotosPendentes } from './servicos.js';
+import { lerFoto } from './fotos.js';
 import * as drive from './drive.js';
 import { exportarExcel, exportarPdf, lerPlanilha, baixarTexto } from './export.js';
 
-const VERSAO = '1.1.0';
+const VERSAO = '1.2.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -55,6 +57,7 @@ function renderHoje() {
   $('#hoje-trab').textContent = fmtMin(c.trab);
   $('#hoje-extra').textContent = fmtMin(c.extra);
   $('#btn-desfazer').hidden = p.length === 0;
+  renderLista($('#hoje-servicos'), key);
 }
 
 $('#btn-ponto').addEventListener('click', () => {
@@ -118,7 +121,10 @@ function renderMes() {
     if (c.extra) tags.push(c.destino === 'compensar' ? '<span class="tag c">C</span>' : '<span class="tag r">R</span>');
     if (c.diaria) tags.push('<span class="tag d">D</span>');
     if (c.tipo === 'feriado') tags.push('<span class="tag f">F</span>');
-    const txt = [d.justificativa, d.documento].filter(Boolean).map(esc).join(' · ');
+    const nServ = servicosAtivos(d).length;
+    if (nServ) tags.push(`<span class="tag s">📷${nServ}</span>`);
+    const docs = servicosAtivos(d).map((s) => s.numero).filter(Boolean);
+    const txt = [d.justificativa, d.documento, ...docs].filter(Boolean).map(esc).join(' · ');
     const cls = [c.tipo !== 'util' ? 'fds' : '', c.key === hk ? 'hoje' : ''].join(' ');
     return `<tr data-key="${c.key}" class="${cls}">
       <td class="dia"><b>${pad(i + 1)}</b><small>${DIAS_SEMANA[c.dow]}</small></td>
@@ -191,6 +197,7 @@ function abrirDia(key) {
   f.extraManual.value = d.extraManual != null ? fmtMin(d.extraManual) : '';
   $('#lista-municipios').innerHTML = municipiosConhecidos().map((x) => `<option value="${esc(x)}">`).join('');
   atualizarCalcDialogo();
+  renderLista($('#dlg-lista-servicos'), key);
   $('#dlg-dia').showModal();
 }
 
@@ -248,6 +255,7 @@ async function comAviso(fn, ok) {
 }
 $('#btn-excel').addEventListener('click', () => comAviso(() => exportarExcel(mesSel.y, mesSel.m, db.days, db.settings), 'Excel gerado'));
 $('#btn-pdf').addEventListener('click', () => comAviso(() => exportarPdf(mesSel.y, mesSel.m, db.days, db.settings), 'PDF gerado'));
+$('#btn-pdf-fotos').addEventListener('click', () => comAviso(() => exportarPdf(mesSel.y, mesSel.m, db.days, db.settings, { comFotos: true, lerFoto }), 'PDF gerado'));
 $('#btn-backup').addEventListener('click', () => {
   baixarTexto(exportBackup(), `registro-horas-backup-${hojeKey()}.json`);
 });
@@ -337,6 +345,7 @@ async function sincronizar(interativo = false) {
       if (!interativo) throw new drive.SemToken('Toque para reconectar');
       await drive.entrar();
     }
+    await enviarFotosPendentes(db);
     const remoto = await drive.baixarDados();
     const m = mesclar(db, remoto);
     if (m.mudouLocal) { aplicarSincronizado(m.dados); render(); }
@@ -418,6 +427,12 @@ function render() {
   if (ativa === 'tela-mes') renderMes();
   if (ativa === 'tela-relatorio') renderRelatorio();
   if (ativa === 'tela-ajustes') { preencherAjustes(); renderDrive(); }
+  if ($('#dlg-dia').open && diaAberto) {
+    renderLista($('#dlg-lista-servicos'), diaAberto);
+    const f = $('#form-dia');
+    const d = getDay(diaAberto);
+    if (!f.municipio.value && d.municipio) { f.municipio.value = d.municipio; atualizarCalcDialogo(); }
+  }
 }
 
 window.addEventListener('online', () => { statusSync(); sincronizar(); });
@@ -432,6 +447,8 @@ document.addEventListener('visibilitychange', () => {
   render();
   sincronizar();
 });
+
+iniciarServicos({ aviso, render, hojeKey, agoraHHMM, diaAtual: () => diaAberto });
 
 $('#versao').textContent = VERSAO;
 save();

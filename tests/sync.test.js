@@ -54,3 +54,20 @@ test('ajustes: vale o salvo por último', () => {
   assert.equal(m.dados.settings.valorDiaria, 78);
   assert.equal(m.mudouRemoto, true);
 });
+
+test('serviços do mesmo dia são juntados um a um', () => {
+  const celular = { days: { d: { punches: ['08:00'], updatedAt: 100, servicos: [{ id: 'a', hora: '09:00', numero: '1', updatedAt: 100 }] } }, settings: S };
+  const pc = { days: { d: { punches: ['08:00'], justificativa: 'PC', updatedAt: 200, servicos: [{ id: 'b', hora: '10:00', numero: '2', updatedAt: 150 }] } }, settings: S };
+  const m = mesclar(celular, pc);
+  const d = m.dados.days.d;
+  assert.equal(d.justificativa, 'PC');
+  assert.deepEqual(d.servicos.map((s) => s.id), ['a', 'b']);
+  assert.equal(m.mudouLocal, true);
+  assert.equal(m.mudouRemoto, true);
+});
+
+test('serviço removido num aparelho é removido no outro', () => {
+  const a = { days: { d: { updatedAt: 300, servicos: [{ id: 'a', removido: true, updatedAt: 300 }] } }, settings: S };
+  const b = { days: { d: { updatedAt: 100, servicos: [{ id: 'a', numero: '1', updatedAt: 100 }] } }, settings: S };
+  assert.equal(mesclar(a, b).dados.days.d.servicos[0].removido, true);
+});

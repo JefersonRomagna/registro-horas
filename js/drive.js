@@ -143,3 +143,35 @@ export async function enviarDados(dados) {
   })).json();
   salvarIds({ arquivo: r.id });
 }
+
+// ---------- Fotos ----------
+async function pastaFotosId() {
+  if (ids().fotos) return ids().fotos;
+  const pai = await pastaId();
+  let p = await procurar(`name='Fotos' and '${pai}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+  if (!p) {
+    p = await (await api(`${API}/files?fields=id`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Fotos', mimeType: 'application/vnd.google-apps.folder', parents: [pai] }),
+    })).json();
+  }
+  salvarIds({ fotos: p.id });
+  return p.id;
+}
+
+export async function enviarFoto(blob, nome) {
+  const pasta = await pastaFotosId();
+  const ini = await api(`${UPLOAD}/files?uploadType=resumable&fields=id`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': 'image/jpeg' },
+    body: JSON.stringify({ name: nome, parents: [pasta], mimeType: 'image/jpeg' }),
+  });
+  const destino = ini.headers.get('Location');
+  const r = await api(destino, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+  return (await r.json()).id;
+}
+
+export async function baixarFoto(id) {
+  return (await api(`${API}/files/${id}?alt=media`)).blob();
+}

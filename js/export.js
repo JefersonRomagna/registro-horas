@@ -2,8 +2,19 @@
 // e importação da planilha antiga. As bibliotecas só carregam quando usadas.
 import {
   MESES, DIAS_SEMANA, resumoMes, dateKey, daysInMonth, fmtMin, brl, horasDecimal,
-  calcDia, feriadosNacionais, pad,
+  calcDia, feriadosNacionais, pad, documentoDoDia, servicosAtivos, ROTULO_TIPO,
 } from './calc.js';
+
+const TIPO_EXTENSO = { nota: 'Nota de serviço', protocolo: 'Protocolo', outro: 'Documento' };
+
+function servicosDoMes(y, m, days) {
+  const out = [];
+  for (let d = 1; d <= daysInMonth(y, m); d++) {
+    const key = dateKey(y, m, d);
+    for (const s of servicosAtivos(days[key])) out.push({ key, dia: d, ...s });
+  }
+  return out;
+}
 
 const carregados = {};
 function loadScript(src) {
@@ -82,7 +93,7 @@ export async function exportarExcel(y, m, days, settings) {
     if (c.tipo === 'feriado') just = ('FERIADO ' + just).trim();
     ws.getCell(`L${row}`).value = just;
     if (c.diaria) ws.getCell(`N${row}`).value = (d.municipio || '').toUpperCase();
-    ws.getCell(`O${row}`).value = d.documento || '';
+    ws.getCell(`O${row}`).value = documentoDoDia(d);
     for (const col of ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'N', 'O', 'P']) {
       const cell = ws.getCell(`${col}${row}`);
       cell.border = caixa;
@@ -146,11 +157,27 @@ export async function exportarExcel(y, m, days, settings) {
   negrito(`B${lin + 5}`, Number(settings.periculosidade), '#,##0.00');
 
   ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+
+  const servs = servicosDoMes(y, m, days);
+  if (servs.length) {
+    const w2 = wb.addWorksheet('Serviços');
+    w2.columns = [
+      { header: 'DIA', key: 'dia', width: 6 }, { header: 'HORA', key: 'hora', width: 8 },
+      { header: 'TIPO', key: 'tipo', width: 16 }, { header: 'NÚMERO', key: 'numero', width: 16 },
+      { header: 'CLIENTE', key: 'cliente', width: 28 }, { header: 'INSTALAÇÃO', key: 'instalacao', width: 18 },
+      { header: 'ENDEREÇO', key: 'endereco', width: 40 }, { header: 'MUNICÍPIO', key: 'municipio', width: 20 },
+      { header: 'DOCUMENTO', key: 'titulo', width: 30 }, { header: 'OBSERVAÇÃO', key: 'obs', width: 36 },
+    ];
+    w2.getRow(1).font = { bold: true };
+    w2.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E2F3' } };
+    for (const sv of servs) w2.addRow({ ...sv, dia: sv.dia, tipo: TIPO_EXTENSO[sv.tipo] || '' });
+    w2.views = [{ state: 'frozen', ySplit: 1 }];
+  }
   const buf = await wb.xlsx.writeBuffer();
   baixar(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nomeArquivo(y, m, 'xlsx'));
 }
 
-export async function exportarPdf(y, m, days, settings) {
+export async function exportarPdf(y, m, days, settings, { comFotos = false, lerFoto = null } = {}) {
   await loadScript('vendor/jspdf.umd.min.js');
   await loadScript('vendor/jspdf.plugin.autotable.min.js');
   const r = resumoMes(y, m, days, settings);
@@ -170,7 +197,7 @@ export async function exportarPdf(y, m, days, settings) {
       c.temBatida ? fmtMin(c.trab) : '', c.extra ? fmtMin(c.extra) : '',
       c.h50 ? fmtMin(c.h50) : '', c.h100 ? fmtMin(c.h100) : '',
       (d.justificativa || '') + (p.length > 4 ? ` (+ ${p.slice(4).join(' ')})` : ''),
-      c.diaria ? (d.municipio || '').toUpperCase() : '', d.documento || '',
+      c.diaria ? (d.municipio || '').toUpperCase() : '', documentoDoDia(d),
     ];
   });
   doc.autoTable({
@@ -205,6 +232,38 @@ export async function exportarPdf(y, m, days, settings) {
       [`Diárias (${r.tot.diarias} × ${brl(settings.valorDiaria)})`, brl(r.valorDiarias)],
     ],
   });
+  const servs = servicosDoMes(y, m, days);
+  if (servs.length) {
+    doc.addPage();
+    doc.setFontSize(13);
+    doc.text('Serviços executados', 14, 14);
+    doc.autoTable({
+      startY: 18,
+      head: [['Dia', 'Hora', 'Tipo', 'Número', 'Cliente', 'Instalação', 'Endereço', 'Município', 'Observação']],
+      body: servs.map((sv) => [pad(sv.dia), sv.hora || '', TIPO_EXTENSO[sv.tipo] || '', sv.numero || '', sv.cliente || '',
+        sv.instalacao || '', sv.endereco || '', sv.municipio || '', sv.obs || '']),
+      styles: { fontSize: 7.5, cellPadding: 1.2 },
+      headStyles: { fillColor: [11, 92, 173] },
+    });
+  }
+
+  if (comFotos && lerFoto) {
+    for (const sv of servs) {
+      if (!sv.fotoId) continue;
+      const blob = await lerFoto(sv.fotoId).catch(() => null);
+      if (!blob) continue;
+      const url = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+      const img = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = url; });
+      doc.addPage();
+      doc.setFontSize(11);
+      doc.text(`${pad(sv.dia)}/${pad(m)}/${y} ${sv.hora || ''} · ${TIPO_EXTENSO[sv.tipo] || ''} ${sv.numero || ''}`, 14, 12);
+      doc.setFontSize(8);
+      doc.text([sv.cliente, sv.endereco, sv.municipio].filter(Boolean).join(' · '), 14, 17);
+      const W = 297 - 28, H = 210 - 30;
+      const esc = Math.min(W / img.width, H / img.height);
+      doc.addImage(url, 'JPEG', 14 + (W - img.width * esc) / 2, 22, img.width * esc, img.height * esc);
+    }
+  }
   doc.save(nomeArquivo(y, m, 'pdf'));
 }
 

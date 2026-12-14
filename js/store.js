@@ -47,6 +47,24 @@ export function saveSettings(s) {
   avisar();
 }
 
+// Grava (ou atualiza) um serviço fotografado no dia.
+export function salvarServico(key, servico) {
+  const dia = getDay(key);
+  const lista = (dia.servicos || []).filter((s) => s.id !== servico.id);
+  lista.push({ ...servico, updatedAt: Date.now() });
+  lista.sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
+  const novo = { ...dia, servicos: lista };
+  // O município do serviço vale para a diária, se o dia ainda não tem município.
+  if (!novo.municipio && servico.municipio) novo.municipio = servico.municipio;
+  return setDay(key, novo);
+}
+
+export function removerServico(key, id) {
+  const dia = getDay(key);
+  const lista = (dia.servicos || []).map((s) => (s.id === id ? { id, removido: true, updatedAt: Date.now() } : s));
+  return setDay(key, { ...dia, servicos: lista });
+}
+
 // Troca os dados locais pelo resultado da sincronização.
 export function aplicarSincronizado({ days, settings, settingsUpdatedAt }) {
   db.days = days;

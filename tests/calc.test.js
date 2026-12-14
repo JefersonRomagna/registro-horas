@@ -84,3 +84,17 @@ test('mês de dezembro/2026 confere com a planilha', () => {
   // Com 12,9 h (valor da planilha) daria 724,62 e DSR 144,92
   assert.equal(Math.round(12.9 * S.valorHora50 * 100) / 100, 724.62);
 });
+
+test('documento atendido junta o digitado com os serviços fotografados', async () => {
+  const { documentoDoDia } = await import('../js/calc.js');
+  const d = {
+    documento: 'NOTAS SR 8024081966',
+    servicos: [
+      { id: 'a', tipo: 'nota', numero: '70700123456' },
+      { id: 'b', tipo: 'protocolo', numero: '8052000781' },
+      { id: 'c', tipo: 'nota', numero: '8024081966' },
+      { id: 'd', removido: true },
+    ],
+  };
+  assert.equal(documentoDoDia(d), 'NOTAS SR 8024081966; NOTA 70700123456; PROTOCOLO 8052000781');
+});

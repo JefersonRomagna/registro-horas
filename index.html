@@ -31,6 +31,14 @@
         <button id="btn-desfazer" class="btn-link" hidden>Desfazer última batida</button>
       </div>
       <div class="cartao">
+        <h3>Serviços de hoje</h3>
+        <div class="foto-botoes">
+          <button class="btn largo" data-foto="camera">📷 Fotografar documento</button>
+          <button class="btn secundario" data-foto="galeria">Da galeria</button>
+        </div>
+        <div id="hoje-servicos" class="servicos"></div>
+      </div>
+      <div class="cartao">
         <button id="btn-editar-hoje" class="btn secundario largo">Detalhes do dia (justificativa, município, documento)</button>
       </div>
     </section>
@@ -65,6 +73,7 @@
       <div class="cartao botoes">
         <button id="btn-excel" class="btn largo">Exportar Excel</button>
         <button id="btn-pdf" class="btn largo">Exportar PDF</button>
+        <button id="btn-pdf-fotos" class="btn secundario largo">Exportar PDF com fotos</button>
       </div>
       <div class="cartao botoes">
         <h3>Dados</h3>
@@ -131,7 +140,11 @@
       <label>Justificativa<input name="justificativa" autocomplete="off"></label>
       <label>Município<input name="municipio" list="lista-municipios" autocomplete="off"></label>
       <datalist id="lista-municipios"></datalist>
-      <label>Documento atendido<input name="documento" autocomplete="off" placeholder="ex.: Nota 70700316695"></label>
+      <label>Documento atendido<input name="documento" autocomplete="off" placeholder="ex.: Nota 70700000000"></label>
+      <div class="dlg-servicos">
+        <div class="linha-titulo"><b>Serviços</b><button type="button" class="btn-link" data-foto="galeria-dia">+ foto de documento</button></div>
+        <div id="dlg-lista-servicos" class="servicos"></div>
+      </div>
       <div class="linha">
         <label>Extras vão para
           <select name="destino"><option value="receber">Receber</option><option value="compensar">Compensar</option></select>
@@ -154,6 +167,40 @@
       </div>
     </form>
   </dialog>
+
+  <dialog id="dlg-servico">
+    <form id="form-servico" method="dialog" class="form">
+      <h3 id="srv-titulo">Serviço</h3>
+      <div class="srv-foto"><img id="srv-img" alt="Foto do documento"></div>
+      <p id="srv-status" class="dlg-calc"></p>
+      <div class="srv-reler">
+        <button type="button" id="btn-srv-girar" class="btn secundario">↻ Girar e ler de novo</button>
+      </div>
+      <label>Tipo
+        <select name="tipo"><option value="nota">Nota de serviço</option><option value="protocolo">Protocolo</option><option value="outro">Outro documento</option></select>
+      </label>
+      <label data-campo="numero">Número da nota / protocolo<input name="numero" inputmode="numeric" autocomplete="off"></label>
+      <label data-campo="cliente">Cliente<input name="cliente" autocomplete="off"></label>
+      <label data-campo="instalacao">Nº instalação<input name="instalacao" autocomplete="off"></label>
+      <label>Endereço<input name="endereco" autocomplete="off"></label>
+      <label>Município<input name="municipio" list="lista-municipios" autocomplete="off"></label>
+      <label>Observação<input name="obs" autocomplete="off" placeholder="o que foi feito"></label>
+      <div class="linha">
+        <label>Dia<input name="dia" type="date" required></label>
+        <label>Hora<input name="hora" type="time" required></label>
+      </div>
+      <input name="titulo" type="hidden">
+      <div class="dlg-acoes">
+        <button type="button" id="btn-srv-remover" class="btn-link perigo">Remover</button>
+        <span></span>
+        <button value="cancelar" formnovalidate class="btn secundario">Cancelar</button>
+        <button value="salvar" class="btn">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <input type="file" id="arq-foto-camera" accept="image/*" capture="environment" hidden>
+  <input type="file" id="arq-foto" accept="image/*" hidden>
 
   <div id="aviso" class="aviso" role="status"></div>
 

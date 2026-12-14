@@ -149,3 +149,17 @@ export function resumoMes(y, m, days, settings) {
 export const round2 = (v) => Math.round(v * 100) / 100;
 export const brl = (v) => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export const horasDecimal = (min) => round2(min / 60);
+
+// ---------- Serviços (fotos de documentos) ----------
+export const ROTULO_TIPO = { nota: 'NOTA', protocolo: 'PROTOCOLO', outro: 'DOC' };
+export const servicosAtivos = (d) => ((d && d.servicos) || []).filter((s) => !s.removido);
+
+// Texto da coluna "Documento atendido": o que foi digitado + os serviços fotografados.
+export function documentoDoDia(d) {
+  if (!d) return '';
+  const manual = d.documento || '';
+  const docs = servicosAtivos(d)
+    .filter((s) => s.numero && !manual.includes(s.numero))
+    .map((s) => `${ROTULO_TIPO[s.tipo] || 'DOC'} ${s.numero}`);
+  return [manual, ...docs].filter(Boolean).join('; ');
+}
