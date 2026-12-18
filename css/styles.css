@@ -160,3 +160,7 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 .txt-erro { color: var(--vermelho); }
 .neg { color: #c62828; font-weight: 600; }
 .tabela-mes .extra .neg { display: block; }
+.sec-tabela td, .sec-tabela th { padding: 6px 4px; }
+.sec-tabela .igual { color: #888; }
+.sec-tabela .dif { font-weight: 600; }
+#btn-secullum { margin-top: 12px; }

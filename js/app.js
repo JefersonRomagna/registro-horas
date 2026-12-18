@@ -6,10 +6,12 @@ import { db, getDay, setDay, saveSettings, save, limparDia, aoAlterar } from './
 import * as nuvem from './nuvem.js';
 import { iniciarServicos, renderLista } from './servicos.js';
 import { lerFoto } from './fotos.js';
+import { lerTexto } from './ocr.js';
+import { extrairBatidas, juntarLeituras } from './secullum.js';
 import { gerarBackup, lerBackup, restaurarBackup, apagarTudo } from './backup.js';
 import { exportarExcel, exportarPdf, lerPlanilha, baixarArquivo } from './export.js';
 
-const VERSAO = '1.5.1';
+const VERSAO = '1.6.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -227,6 +229,62 @@ $('#form-dia').addEventListener('submit', (e) => {
   if (em && toMin(em) == null) { e.preventDefault(); aviso('Extra à mão: use o formato h:mm, ex.: 1:30'); return; }
   setDay(diaAberto, diaDoFormulario());
   aviso('Dia salvo');
+  render();
+});
+
+// ---------- Importar print do Cartão Ponto ----------
+let leituraSecullum = {};
+$('#btn-secullum').addEventListener('click', () => $('#arq-secullum').click());
+$('#arq-secullum').addEventListener('change', async (e) => {
+  const arquivos = [...e.target.files];
+  e.target.value = '';
+  if (!arquivos.length) return;
+  const dlg = $('#dlg-secullum');
+  $('#sec-lista').innerHTML = '';
+  $('#sec-ok').disabled = true;
+  dlg.showModal();
+  const leituras = [];
+  try {
+    for (let i = 0; i < arquivos.length; i++) {
+      const st = (p) => { $('#sec-status').textContent = `Lendo print ${i + 1} de ${arquivos.length}… ${Math.round((p || 0) * 100)}%`; };
+      st(0);
+      leituras.push(extrairBatidas(await lerTexto(arquivos[i], st), agora()));
+    }
+  } catch (err) {
+    console.error(err);
+    $('#sec-status').textContent = 'Não consegui ler o print: ' + err.message;
+    return;
+  }
+  leituraSecullum = juntarLeituras(leituras);
+  const keys = Object.keys(leituraSecullum).sort().reverse();
+  let marcados = 0;
+  $('#sec-lista').innerHTML = keys.map((k) => {
+    const doApp = getDay(k).punches || [];
+    const doPrint = leituraSecullum[k];
+    const igual = doApp.join() === doPrint.join();
+    // Marca quando o print traz algo novo e não tem menos batidas que o app.
+    const marcar = !igual && doPrint.length > 0 && doPrint.length >= doApp.length;
+    if (marcar) marcados++;
+    const [y, m, d] = k.split('-').map(Number);
+    const dow = DIAS_SEMANA[new Date(y, m - 1, d).getDay()];
+    return `<tr class="${igual ? 'igual' : 'dif'}">
+      <td><input type="checkbox" data-key="${k}" ${marcar ? 'checked' : ''} ${igual || !doPrint.length ? 'disabled' : ''}></td>
+      <td>${pad(d)}/${pad(m)} <small>${dow}</small></td>
+      <td>${doApp.join(' ') || '—'}</td>
+      <td>${doPrint.join(' ') || '—'}${igual ? ' ✓' : ''}</td>
+    </tr>`;
+  }).join('');
+  $('#sec-status').textContent = keys.length
+    ? `${keys.length} dia(s) encontrados no print, ${marcados} com batidas diferentes do app.`
+    : 'Não encontrei datas e horários no print. Use a tela Cartão Ponto, visão Resumido, e tire o print com as datas visíveis.';
+  $('#sec-ok').disabled = !keys.length;
+});
+$('#form-secullum').addEventListener('submit', (e) => {
+  if (e.submitter?.value !== 'ok') return;
+  const marcados = $$('#sec-lista input:checked').map((c) => c.dataset.key);
+  if (!marcados.length) { e.preventDefault(); aviso('Nenhum dia marcado.'); return; }
+  for (const k of marcados) setDay(k, { ...getDay(k), punches: [...leituraSecullum[k]] });
+  aviso(`${marcados.length} dia(s) atualizados com as batidas do print`);
   render();
 });
 

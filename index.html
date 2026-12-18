@@ -62,6 +62,8 @@
           <tbody id="lista-dias"></tbody>
         </table>
       </div>
+      <button id="btn-secullum" class="btn secundario largo" type="button">📥 Importar print do Cartão Ponto (Secullum)</button>
+      <input type="file" id="arq-secullum" accept="image/*" multiple hidden>
       <p class="dica">Toque num dia para lançar ou corrigir. <span class="tag c">C</span> = compensar, <span class="tag r">R</span> = receber, <span class="tag d">D</span> = diária, <span class="tag f">F</span> = feriado, ✎ = extra ajustada à mão, <span class="neg">-0:30</span> = horas a menos (a compensar).</p>
     </section>
 
@@ -184,6 +186,22 @@
         <span></span>
         <button value="cancelar" formnovalidate class="btn secundario">Cancelar</button>
         <button value="salvar" class="btn">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-secullum">
+    <form id="form-secullum" method="dialog" class="form">
+      <h3>Importar batidas do print</h3>
+      <p id="sec-status" class="dlg-calc"></p>
+      <div class="tabela-wrap"><table class="tabela-mes sec-tabela">
+        <thead><tr><th></th><th>Dia</th><th>No app</th><th>No print</th></tr></thead>
+        <tbody id="sec-lista"></tbody>
+      </table></div>
+      <p class="dica">Marque os dias que devem ficar com as batidas do print. As batidas do app desses dias são trocadas; justificativa, serviços e o resto do dia ficam como estão. Confira os horários antes: a leitura do print pode errar.</p>
+      <div class="dlg-acoes"><span></span><span></span>
+        <button value="cancelar" class="btn secundario" formnovalidate>Cancelar</button>
+        <button id="sec-ok" value="ok" class="btn">Importar marcados</button>
       </div>
     </form>
   </dialog>

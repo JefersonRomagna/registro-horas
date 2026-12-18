@@ -1,6 +1,6 @@
 // Guarda o app no aparelho para abrir sem internet.
 // Ao publicar uma versão nova, mude CACHE para o navegador baixar os arquivos de novo.
-const CACHE = 'registro-horas-v1.5.1';
+const CACHE = 'registro-horas-v1.6.0';
 // Leitor de texto (~13 MB): fica num cache separado para não baixar de novo a cada versão.
 const CACHE_OCR = 'registro-horas-ocr-v7';
 const ARQUIVOS_OCR = [
@@ -13,7 +13,7 @@ const ARQUIVOS_OCR = [
 const ARQUIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/styles.css',
   'js/app.js', 'js/calc.js', 'js/store.js', 'js/export.js', 'js/mesclar.js', 'js/backup.js', 'js/nuvem.js', 'js/config.js',
-  'js/extrair.js', 'js/fotos.js', 'js/ocr.js', 'js/servicos.js',
+  'js/extrair.js', 'js/fotos.js', 'js/ocr.js', 'js/servicos.js', 'js/secullum.js',
   'vendor/exceljs.min.js', 'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js',
   'icons/icon-192.png', 'icons/icon-512.png',
 ];

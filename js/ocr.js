@@ -49,3 +49,12 @@ export async function lerDocumento(arquivo, { progresso = () => {}, graus = null
   }
   return melhor;
 }
+
+// Lê só o texto de uma imagem (sem girar), por exemplo um print de tela.
+export async function lerTexto(arquivo, progresso = () => {}) {
+  const w = await obterWorker();
+  aoProgresso = progresso;
+  const img = await prepararImagem(arquivo, { max: 2400, graus: 0 });
+  const { data } = await w.recognize(img);
+  return data.text;
+}
