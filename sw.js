@@ -1,6 +1,6 @@
 // Guarda o app no aparelho para abrir sem internet.
 // Ao publicar uma versão nova, mude CACHE para o navegador baixar os arquivos de novo.
-const CACHE = 'registro-horas-v1.8.0';
+const CACHE = 'registro-horas-v1.8.1';
 // Leitor de texto (~13 MB): fica num cache separado para não baixar de novo a cada versão.
 const CACHE_OCR = 'registro-horas-ocr-v7';
 const ARQUIVOS_OCR = [

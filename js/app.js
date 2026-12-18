@@ -11,7 +11,7 @@ import { extrairBatidas, juntarLeituras } from './secullum.js';
 import { gerarBackup, lerBackup, restaurarBackup, apagarTudo } from './backup.js';
 import { exportarExcel, exportarPdf, lerPlanilha, baixarArquivo } from './export.js';
 
-const VERSAO = '1.8.0';
+const VERSAO = '1.8.1';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -504,13 +504,61 @@ function renderMemoria() {
   return memoriaEmAndamento;
 }
 
+// Uso na nuvem: consulta no máximo a cada 5 min (ou ao tocar em Atualizar).
+const LIMITE_FOTOS_GRATIS = 1024 ** 3;   // plano grátis do Supabase: 1 GB de arquivos
+let usoNuvemCache = null;
+async function renderMemoriaNuvem(forcar = false) {
+  const tabela = $('#memoria-nuvem'), dica = $('#memoria-nuvem-dica'), barra = $('#barra-nuvem').parentElement;
+  const btn = $('#btn-uso-nuvem');
+  if (!nuvem.usuario()) {
+    tabela.innerHTML = ''; barra.hidden = true; btn.hidden = true;
+    dica.textContent = 'Entre na sua conta (acima) para guardar o backup na nuvem e ver quanto ele ocupa.';
+    return;
+  }
+  btn.hidden = false;
+  if (usoNuvemCache?.uid !== nuvem.usuario().id) usoNuvemCache = null;
+  if (!forcar && usoNuvemCache && Date.now() - usoNuvemCache.em < 5 * 60 * 1000) return mostrar(usoNuvemCache);
+  if (!navigator.onLine) { dica.textContent = 'Sem internet: não dá para consultar a nuvem agora.'; return; }
+  dica.textContent = 'Consultando a nuvem…';
+  btn.disabled = true;
+  try {
+    usoNuvemCache = { ...(await nuvem.usoNuvem()), em: Date.now(), uid: nuvem.usuario().id };
+    mostrar(usoNuvemCache);
+  } catch (e) {
+    console.warn(e);
+    dica.textContent = 'Não consegui consultar a nuvem: ' + e.message;
+  } finally { btn.disabled = false; }
+
+  function mostrar(u) {
+    const pend = nuvem.temPendencias();
+    const ult = nuvem.ultimaSincronizacao();
+    tabela.innerHTML = [
+      ['Dias guardados', u.dias],
+      ['Dados (batidas e serviços)', tamanho(u.bytesDias)],
+      ['Fotos guardadas', `${u.fotos} · ${tamanho(u.bytesFotos)}`],
+      ['Total da sua conta', tamanho(u.bytesDias + u.bytesFotos)],
+      ['Última sincronização', ult ? new Date(ult).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'],
+      ['Pendente de enviar', pend ? 'sim (vai na próxima sincronização)' : 'nada, está tudo na nuvem'],
+    ].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+    const pct = (u.bytesFotos / LIMITE_FOTOS_GRATIS) * 100;
+    barra.hidden = false;
+    $('#barra-nuvem').style.width = `${Math.max(1, Math.min(100, pct))}%`;
+    $('#barra-nuvem').classList.toggle('cheia', pct > 80);
+    dica.textContent = `Suas fotos usam ${pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% de 1 GB, `
+      + 'o espaço de arquivos do plano grátis do Supabase. Esse 1 GB (e os 500 MB de dados) é dividido entre todos os usuários do app; '
+      + 'o total do projeto aparece no painel do Supabase, em Usage.'
+      + ` Consultado às ${new Date(u.em).toLocaleTimeString('pt-BR', { timeStyle: 'short' })}.`;
+  }
+}
+$('#btn-uso-nuvem').addEventListener('click', () => renderMemoriaNuvem(true));
+
 // ---------- Geral ----------
 function render() {
   const ativa = $('.tela.ativa').id;
   if (ativa === 'tela-hoje') renderHoje();
   if (ativa === 'tela-mes') renderMes();
   if (ativa === 'tela-relatorio') renderRelatorio();
-  if (ativa === 'tela-ajustes') { preencherAjustes(); renderConta(); renderMemoria(); }
+  if (ativa === 'tela-ajustes') { preencherAjustes(); renderConta(); renderMemoria(); renderMemoriaNuvem(); }
   if ($('#dlg-dia').open && diaAberto) {
     renderLista($('#dlg-lista-servicos'), diaAberto);
     const f = $('#form-dia');

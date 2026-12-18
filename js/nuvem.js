@@ -211,6 +211,27 @@ export async function apagarFotosDaNuvem() {
   gravarEstado({ fotosEnviadas: [] });
 }
 
+// Quanto a conta ocupa no Supabase: dias (texto) e fotos (Storage).
+export async function usoNuvem() {
+  const u = usuario();
+  if (!u) throw new SemSessao('Entre na sua conta para ver o uso na nuvem.');
+  const dias = (await api('/rest/v1/dias?select=dados')) || [];
+  const bytesDias = dias.reduce((t, r) => t + new Blob([JSON.stringify(r.dados)]).size, 0);
+  let fotos = 0, bytesFotos = 0;
+  for (let offset = 0; ; offset += 1000) {
+    const lista = (await api('/storage/v1/object/list/fotos', {
+      metodo: 'POST', corpo: { prefix: `${u.id}/`, limit: 1000, offset },
+    })) || [];
+    for (const o of lista) {
+      if (!o.name || !o.id) continue; // pastas não têm id
+      fotos++;
+      bytesFotos += Number(o.metadata?.size) || 0;
+    }
+    if (lista.length < 1000) break;
+  }
+  return { dias: dias.length, bytesDias, fotos, bytesFotos };
+}
+
 // ---------- Sincronização ----------
 let rodando = null;
 
