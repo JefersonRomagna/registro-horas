@@ -164,3 +164,6 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 .sec-tabela .igual { color: #888; }
 .sec-tabela .dif { font-weight: 600; }
 #btn-secullum { margin-top: 12px; }
+.barra-mem { height: 8px; background: #e4ebf4; border-radius: 4px; overflow: hidden; margin-top: 8px; }
+#barra-mem { height: 100%; background: var(--azul); }
+#barra-mem.cheia { background: var(--vermelho); }

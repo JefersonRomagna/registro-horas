@@ -5,13 +5,13 @@ import {
 import { db, getDay, setDay, saveSettings, save, limparDia, aoAlterar } from './store.js';
 import * as nuvem from './nuvem.js';
 import { iniciarServicos, renderLista } from './servicos.js';
-import { lerFoto } from './fotos.js';
+import { lerFoto, listarFotos } from './fotos.js';
 import { lerTexto } from './ocr.js';
 import { extrairBatidas, juntarLeituras } from './secullum.js';
 import { gerarBackup, lerBackup, restaurarBackup, apagarTudo } from './backup.js';
 import { exportarExcel, exportarPdf, lerPlanilha, baixarArquivo } from './export.js';
 
-const VERSAO = '1.7.0';
+const VERSAO = '1.8.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -325,7 +325,9 @@ $('#btn-backup').addEventListener('click', () => comAviso(async () => {
   aviso('Gerando backup…');
   const { blob, dias, fotos } = await gerarBackup();
   baixarArquivo(blob, `registro-horas-backup-${hojeKey()}.json`);
+  localStorage.setItem('registro-horas.ultimo-backup', JSON.stringify({ em: Date.now(), tamanho: blob.size }));
   aviso(`Backup baixado: ${dias} dia(s) e ${fotos} foto(s)`);
+  renderMemoria();
 }));
 
 let backupLido = null;
@@ -453,13 +455,62 @@ $('#form-ajustes').addEventListener('submit', (e) => {
   aviso('Ajustes salvos');
 });
 
+// ---------- Memória e backup ----------
+function tamanho(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} KB`;
+  const mb = bytes / 1024 / 1024;
+  if (mb < 1024) return `${mb.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
+  return `${(mb / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} GB`;
+}
+let memoriaEmAndamento = null;
+function renderMemoria() {
+  if (memoriaEmAndamento) return memoriaEmAndamento;
+  memoriaEmAndamento = (async () => {
+    const dias = Object.entries(db.days).filter(([, d]) => (d.punches || []).length || servicosAtivos(d).length);
+    const nServ = dias.reduce((t, [, d]) => t + servicosAtivos(d).length, 0);
+    const texto = new Blob([localStorage.getItem('registro-horas.v1') || '']).size;
+    let nFotos = 0, bytesFotos = 0;
+    try { for (const f of await listarFotos()) { nFotos++; bytesFotos += f.blob?.size || 0; } } catch { /* sem IndexedDB */ }
+    // No backup as fotos vão em texto (base64), que ocupa ~4/3 do tamanho.
+    const backup = texto + Math.ceil(bytesFotos * 4 / 3);
+    const ult = JSON.parse(localStorage.getItem('registro-horas.ultimo-backup') || 'null');
+    const linhas = [
+      ['Dias com registro', dias.length],
+      ['Serviços', nServ],
+      ['Fotos guardadas', `${nFotos} · ${tamanho(bytesFotos)}`],
+      ['Dados (batidas e ajustes)', tamanho(texto)],
+      ['Tamanho do backup (aprox.)', tamanho(backup)],
+      ['Último backup', ult ? `${new Date(ult.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · ${tamanho(ult.tamanho)}` : 'nunca feito neste aparelho'],
+    ];
+    let dica = '';
+    const barra = $('.barra-mem');
+    if (navigator.storage?.estimate) {
+      const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+      linhas.push(['Espaço usado pelo app', `${tamanho(usage)} de ${tamanho(quota)} liberados`]);
+      if (quota) {
+        const pct = Math.min(100, (usage / quota) * 100);
+        barra.hidden = false;
+        $('#barra-mem').style.width = `${Math.max(1, pct)}%`;
+        $('#barra-mem').classList.toggle('cheia', pct > 80);
+        if (pct > 80) dica = 'O espaço liberado para o app está quase cheio. Faça um backup e apague fotos antigas. ';
+      }
+      dica += 'O espaço usado inclui o leitor de texto (~13 MB) guardado para funcionar sem internet.';
+    }
+    if (ult && Date.now() - ult.em > 30 * 864e5) dica = 'Último backup há mais de 30 dias. ' + dica;
+    $('#memoria').innerHTML = linhas.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+    $('#memoria-dica').textContent = dica;
+  })().catch((e) => console.warn('memória', e)).finally(() => { memoriaEmAndamento = null; });
+  return memoriaEmAndamento;
+}
+
 // ---------- Geral ----------
 function render() {
   const ativa = $('.tela.ativa').id;
   if (ativa === 'tela-hoje') renderHoje();
   if (ativa === 'tela-mes') renderMes();
   if (ativa === 'tela-relatorio') renderRelatorio();
-  if (ativa === 'tela-ajustes') { preencherAjustes(); renderConta(); }
+  if (ativa === 'tela-ajustes') { preencherAjustes(); renderConta(); renderMemoria(); }
   if ($('#dlg-dia').open && diaAberto) {
     renderLista($('#dlg-lista-servicos'), diaAberto);
     const f = $('#form-dia');
