@@ -1,6 +1,6 @@
 // Guarda o app no aparelho para abrir sem internet.
 // Ao publicar uma versão nova, mude CACHE para o navegador baixar os arquivos de novo.
-const CACHE = 'registro-horas-v1.6.0';
+const CACHE = 'registro-horas-v1.7.0';
 // Leitor de texto (~13 MB): fica num cache separado para não baixar de novo a cada versão.
 const CACHE_OCR = 'registro-horas-ocr-v7';
 const ARQUIVOS_OCR = [
@@ -20,12 +20,15 @@ const ARQUIVOS = [
 
 self.addEventListener('install', (e) => {
   e.waitUntil(Promise.all([
-    caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)),
+    // cache: 'reload' busca da rede de verdade, sem pegar cópia velha do navegador.
+    caches.open(CACHE).then((c) => c.addAll(ARQUIVOS.map((a) => new Request(a, { cache: 'reload' })))),
     caches.open(CACHE_OCR).then(async (c) => {
       for (const a of ARQUIVOS_OCR) if (!(await c.match(a))) await c.add(a);
     }),
   ]).then(() => self.skipWaiting()));
 });
+
+self.addEventListener('message', (e) => { if (e.data === 'pular-espera') self.skipWaiting(); });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()

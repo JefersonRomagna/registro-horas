@@ -11,7 +11,7 @@ import { extrairBatidas, juntarLeituras } from './secullum.js';
 import { gerarBackup, lerBackup, restaurarBackup, apagarTudo } from './backup.js';
 import { exportarExcel, exportarPdf, lerPlanilha, baixarArquivo } from './export.js';
 
-const VERSAO = '1.6.0';
+const VERSAO = '1.7.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -657,4 +657,47 @@ tratarRetornoDoEmail().then(() => agendarSync(300));
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+}
+
+// ---------- Atualização do app ----------
+// Procura uma versão nova publicada; se houver, baixa, instala e recarrega a tela
+// (os dados ficam no aparelho, nada se perde).
+async function verificarAtualizacao() {
+  const st = (t) => { $('#atualizar-status').textContent = t; };
+  const btn = $('#btn-atualizar');
+  if (!navigator.onLine) { st('Sem internet agora. Tente quando estiver online.'); return; }
+  if (!('serviceWorker' in navigator)) { location.reload(); return; }
+  btn.disabled = true;
+  st('Procurando versão nova…');
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) { location.reload(); return; }
+    await reg.update();
+    const novo = reg.installing || reg.waiting;
+    if (!novo) { st(`Você já está na versão mais nova (${VERSAO}).`); return; }
+    st('Versão nova encontrada. Instalando…');
+    let recarregou = false;
+    const recarregar = () => { if (!recarregou) { recarregou = true; sessionStorage.setItem('registro-horas.atualizou', VERSAO); location.reload(); } };
+    navigator.serviceWorker.addEventListener('controllerchange', recarregar);
+    if (novo.state === 'installed') novo.postMessage('pular-espera');
+    novo.addEventListener('statechange', () => {
+      if (novo.state === 'installed') novo.postMessage('pular-espera');
+      if (novo.state === 'activated') recarregar();
+      if (novo.state === 'redundant') { st('Não consegui instalar a versão nova. Tente de novo.'); btn.disabled = false; }
+    });
+    setTimeout(recarregar, 60000); // garantia, se o navegador não avisar
+  } catch (e) {
+    console.error(e);
+    st('Não consegui verificar: ' + e.message);
+  } finally {
+    if (!$('#atualizar-status').textContent.startsWith('Versão nova')) btn.disabled = false;
+  }
+}
+$('#btn-atualizar').addEventListener('click', verificarAtualizacao);
+{
+  const antes = sessionStorage.getItem('registro-horas.atualizou');
+  if (antes) {
+    sessionStorage.removeItem('registro-horas.atualizou');
+    if (antes !== VERSAO) aviso(`App atualizado para a versão ${VERSAO}`);
+  }
 }

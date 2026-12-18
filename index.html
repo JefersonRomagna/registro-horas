@@ -141,8 +141,13 @@
         <label>Valor da diária (R$)<input name="valorDiaria" type="text" inputmode="decimal" autocomplete="off"></label>
         <label>Municípios que dão diária (um por linha)<textarea name="municipiosDiaria" rows="4"></textarea></label>
         <button class="btn largo" type="submit">Salvar ajustes</button>
-        <p class="versao">Versão <span id="versao"></span></p>
       </form>
+      <div class="cartao">
+        <h3>Atualização do app</h3>
+        <p class="versao">Versão instalada: <b id="versao"></b></p>
+        <button id="btn-atualizar" class="btn secundario largo" type="button">Verificar atualização</button>
+        <p id="atualizar-status" class="dica"></p>
+      </div>
     </section>
   </main>
 
